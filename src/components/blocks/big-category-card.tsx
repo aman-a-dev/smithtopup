@@ -51,8 +51,8 @@ export function BigCategoryCard({
       whileTap={shouldReduceMotion ? undefined : { scale: 0.98 }}
       className="h-full w-full"
     >
-      <Link 
-        href={`/${category.id}`} 
+      <Link
+        href={`/${category.id}`}
         className="group block h-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-4 rounded-[2rem]"
       >
         <div className="flex h-full flex-col">
@@ -68,10 +68,10 @@ export function BigCategoryCard({
                   priority={priority}
                   className="object-cover transition-transform duration-700 ease-[cubic-bezier(0.21,0.47,0.32,0.98)] group-hover:scale-105"
                 />
-                
+
                 {/* Subtle gradient overlay for depth */}
                 <div className="absolute inset-0 bg-gradient-to-t from-black/20 via-transparent to-transparent opacity-0 transition-opacity duration-500 group-hover:opacity-100" />
-                
+
                 {/* Shine effect on hover */}
                 <div className="absolute inset-0 -translate-x-full skew-x-12 bg-gradient-to-r from-transparent via-white/10 to-transparent transition-transform duration-1000 ease-out group-hover:translate-x-full" />
               </>
@@ -85,10 +85,10 @@ export function BigCategoryCard({
 
             {/* Optional Badge - Top Right */}
             <div className="absolute right-4 top-4 z-10 flex h-8 w-8 items-center justify-center rounded-full bg-background/90 opacity-0 shadow-md backdrop-blur-sm transition-all duration-300 group-hover:opacity-100 group-hover:translate-y-0 translate-y-2">
-              <svg 
-                className="h-4 w-4 text-foreground transition-transform duration-300 group-hover:rotate-45" 
-                fill="none" 
-                viewBox="0 0 24 24" 
+              <svg
+                className="h-4 w-4 text-foreground transition-transform duration-300 group-hover:rotate-45"
+                fill="none"
+                viewBox="0 0 24 24"
                 stroke="currentColor"
               >
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 17L17 7M7 7h10v10" />
@@ -101,7 +101,7 @@ export function BigCategoryCard({
             <h3 className="text-3xl font-bold tracking-tight text-foreground transition-colors duration-300 group-hover:text-primary sm:text-4xl">
               {category.name}
             </h3>
-            
+
             {category.description && (
               <p className="text-base leading-relaxed text-muted-foreground sm:text-lg">
                 {category.description}
