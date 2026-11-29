@@ -24,11 +24,12 @@ async function BigCategoriesList() {
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 gap-4 p-4">
 
-      {categories.map((category, index) => (
+      {categories.map((cat, i) => (
         <BigCategoryCard
-          key={category.id}
-          category={category}
-          priority={index < 2}
+          key={cat.id}
+          category={cat}
+          priority={i < 4}
+          index={i}
         />
       ))}
 
