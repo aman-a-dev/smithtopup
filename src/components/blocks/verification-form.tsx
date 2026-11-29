@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
-import { IconCircleCheck, IconShieldCheck } from "@tabler/icons-react";
+import { IconMinus, IconPlus, IconShieldCheck } from "@tabler/icons-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -59,9 +59,11 @@ export function VerificationForm({ product, onVerified }: VerificationFormProps)
     e.preventDefault();
     setError(null);
 
+    // Validate only fields that are required and visible
     const missing = (fields ?? [])
       .filter((f) => !values[f.fieldName]?.trim())
       .map((f) => f.placeholder || f.fieldName);
+
     if (missing.length > 0) {
       setError(`Please fill: ${missing.join(", ")}`);
       return;
@@ -86,7 +88,6 @@ export function VerificationForm({ product, onVerified }: VerificationFormProps)
     });
   }
 
-  // ── Loading state for fields ──
   if (fields === null) {
     return (
       <div className="space-y-3 px-4 py-2">
@@ -142,7 +143,7 @@ export function VerificationForm({ product, onVerified }: VerificationFormProps)
                 </select>
               ) : (
                 <Input
-                  type={field.dataType === "NUMBER" ? "text" : "text"}
+                  type="text"
                   inputMode={field.dataType === "NUMBER" ? "numeric" : "text"}
                   placeholder={field.placeholder ?? field.fieldName}
                   value={values[field.fieldName] ?? ""}
@@ -160,20 +161,34 @@ export function VerificationForm({ product, onVerified }: VerificationFormProps)
           );
         })}
 
+        {/* ── Quantity Stepper ── */}
         <div className="space-y-1.5">
           <label className="text-xs font-medium text-muted-foreground">
             Quantity
           </label>
-          <Input
-            type="number"
-            min={1}
-            max={99}
-            value={quantity}
-            onChange={(e) =>
-              setQuantity(Math.max(1, Math.min(99, Number(e.target.value) || 1)))
-            }
-            disabled={isPending}
-          />
+          <div className="flex items-center gap-3">
+            <Button
+              type="button"
+              variant="outline"
+              size="icon-sm"
+              disabled={isPending || quantity <= 1}
+              onClick={() => setQuantity((q) => Math.max(1, q - 1))}
+            >
+              <IconMinus className="size-4" />
+            </Button>
+            <span className="flex-1 text-center text-sm font-medium">
+              {quantity}
+            </span>
+            <Button
+              type="button"
+              variant="outline"
+              size="icon-sm"
+              disabled={isPending || quantity >= 99}
+              onClick={() => setQuantity((q) => Math.min(99, q + 1))}
+            >
+              <IconPlus className="size-4" />
+            </Button>
+          </div>
         </div>
       </div>
 

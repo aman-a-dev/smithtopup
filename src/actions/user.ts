@@ -304,31 +304,34 @@ export async function validatePlayerForProduct(
   }
 
   try {
+    // Extract the primary ID from requirements. If it's numeric, convert to a number.
+    const rawId = parsed.data.requirements.player_id ?? Object.values(parsed.data.requirements)[0] ?? "";
+    const formattedPlayerId = /^\d+$/.test(rawId) ? Number(rawId) : rawId;
+
+    // Also ensure the requirements object has the numeric ID if the API expects it
+    const formattedRequirements = { ...parsed.data.requirements };
+    if (/^\d+$/.test(rawId)) {
+      formattedRequirements.player_id = formattedPlayerId as unknown as string;
+    }
+
     const response = await validatePlayer({
       sub_category_id: product.providerItemId,
-      player_id:
-        parsed.data.requirements.player_id ??
-        Object.values(parsed.data.requirements)[0] ??
-        "",
-      requirements: parsed.data.requirements,
+      player_id: formattedPlayerId,
+      requirements: formattedRequirements,
     });
 
     const player = (response as unknown as {
-      player?: {
-        player_id: string;
-        player_name: string;
-        region?: string;
-      }
+      player?: { player_id: string; player_name: string; region?: string }
     }).player;
 
     if (!player) {
-      return { ok: false, error: "Player not found. Check your details." };
+      return { ok: false, error: "Player not found. Check your ID and server settings." };
     }
 
     return {
       ok: true,
       player: {
-        id: player.player_id,
+        id: String(player.player_id),
         name: player.player_name,
         region: player.region ?? null,
       },
