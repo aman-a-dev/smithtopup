@@ -1,4 +1,4 @@
-import "server-only"
+
 
 export const PAYMENTNUMBER = "0902991919"
 export const PAYMENTNAME = "AMANUEL ANTENEH GASHU"
