@@ -1,6 +1,6 @@
 import "server-only";
 import { Bot, session } from "grammy";
-import type { BotContext } from "./context";
+import type { BotContext, BotSessionData } from "./context";
 import { PrismaSessionStorage } from "./session";
 import { resolveBotUser } from "./handlers/_middleware";
 import { registerCommands } from "./handlers/commands";
@@ -26,12 +26,14 @@ function buildBot(): Bot<BotContext> {
     }),
   );
 
-  bot.use(resolveBotUser);
+  bot.use(resolveBotUser);   // ← once only
 
-  // Register in this order — commands & reply-keyboard first, then callbacks,
-  // then flow text handlers, then fallback.
-  bot.use(resolveBotUser);
-
+  // Registration order matters:
+  //   1. Commands (/start, /menu, /cancel, /help, /support, /profile)
+  //   2. Reply-keyboard `hears` + main-menu inline callbacks + nav:*
+  //   3. Feature-specific callbacks (bc:, cat:, prod:, buy:confirm, order:view, fav:remove)
+  //   4. Flow text dispatcher (receipt/player-id)
+  //   5. Fallback (answers any unmatched callback, replies to unmatched text)
   registerCommands(bot);
   registerNav(bot);
   registerProducts(bot);
@@ -39,7 +41,7 @@ function buildBot(): Bot<BotContext> {
   registerOrders(bot);
   registerPayments(bot);
   registerFavourites(bot);
-  registerFallback(bot);   // ← MUST be last
+  registerFallback(bot);     // ← MUST be last
 
   bot.catch((err) => {
     console.error("[bot] uncaught:", err);
@@ -47,9 +49,6 @@ function buildBot(): Bot<BotContext> {
 
   return bot;
 }
-
-// type-only re-export for handlers
-import type { BotSessionData } from "./context";
 
 const globalForBot = global as unknown as { __grammyBot?: Bot<BotContext> };
 
@@ -63,5 +62,3 @@ try {
 }
 
 export const bot = botInstance;
-
-

@@ -141,14 +141,5 @@ export function registerNav(bot: Bot<BotContext>) {
     await ctx.answerCallbackQuery();
   });
 
-  bot.on("callback_query:data", async (ctx) => {
-    await ctx.answerCallbackQuery().catch(() => null);
-  });
 
-  bot.on("message", async (ctx) => {
-    await ctx.reply(
-      "🤖 I didn't understand that. Use the buttons or /menu to continue.",
-      { reply_markup: replyMainMenu },
-    );
-  });
 }
