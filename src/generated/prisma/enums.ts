@@ -17,17 +17,6 @@ export const UserRole = {
 export type UserRole = (typeof UserRole)[keyof typeof UserRole]
 
 
-export const PaymentStatus = {
-  PENDING: 'PENDING',
-  VERIFYING: 'VERIFYING',
-  VERIFIED: 'VERIFIED',
-  MANUAL_REVIEW: 'MANUAL_REVIEW',
-  FAILED: 'FAILED'
-} as const
-
-export type PaymentStatus = (typeof PaymentStatus)[keyof typeof PaymentStatus]
-
-
 export const ProductType = {
   TOPUP: 'TOPUP',
   VOUCHER: 'VOUCHER'
@@ -81,3 +70,14 @@ export const SubTransactionStatus = {
 } as const
 
 export type SubTransactionStatus = (typeof SubTransactionStatus)[keyof typeof SubTransactionStatus]
+
+
+export const PaymentStatus = {
+  PENDING: 'PENDING',
+  VERIFYING: 'VERIFYING',
+  VERIFIED: 'VERIFIED',
+  MANUAL_REVIEW: 'MANUAL_REVIEW',
+  FAILED: 'FAILED'
+} as const
+
+export type PaymentStatus = (typeof PaymentStatus)[keyof typeof PaymentStatus]

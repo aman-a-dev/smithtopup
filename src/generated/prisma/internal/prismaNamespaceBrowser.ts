@@ -63,7 +63,8 @@ export const ModelName = {
   WebhookEvent: 'WebhookEvent',
   ProductPriceHistory: 'ProductPriceHistory',
   Payment: 'Payment',
-  Favourite: 'Favourite'
+  Favourite: 'Favourite',
+  BotSession: 'BotSession'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -293,6 +294,18 @@ export const FavouriteScalarFieldEnum = {
 } as const
 
 export type FavouriteScalarFieldEnum = (typeof FavouriteScalarFieldEnum)[keyof typeof FavouriteScalarFieldEnum]
+
+
+export const BotSessionScalarFieldEnum = {
+  id: 'id',
+  chatId: 'chatId',
+  userId: 'userId',
+  data: 'data',
+  updatedAt: 'updatedAt',
+  createdAt: 'createdAt'
+} as const
+
+export type BotSessionScalarFieldEnum = (typeof BotSessionScalarFieldEnum)[keyof typeof BotSessionScalarFieldEnum]
 
 
 export const SortOrder = {

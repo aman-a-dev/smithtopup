@@ -1,0 +1,47 @@
+import type { Bot } from "grammy";
+import prisma from "@/lib/prisma";
+import { formatPrice } from "@/lib/utils";
+import type { BotContext } from "../context";
+import { navRow } from "../keyboards";
+import { resetFlow } from "../session";
+
+export async function showPayments(ctx: BotContext) {
+  resetFlow(ctx);
+  const user = ctx.state.user;
+  if (!user) return;
+
+  const payments = await prisma.payment.findMany({
+    where: { order: { userId: user.id } },
+    orderBy: { createdAt: "desc" },
+    take: 10,
+    include: { order: true },
+  });
+
+  if (!payments.length) {
+    await ctx.reply("💳 You haven't made any payments yet.", {
+      reply_markup: navRow(),
+    });
+    return;
+  }
+
+  const lines = ["💳 <b>Your recent payments</b>", ""];
+  for (const p of payments) {
+    lines.push(
+      `🧾 <code>${p.receiptReference.slice(0, 24)}</code>\n` +
+        `   ${humanStatus(p.status)} · ${formatPrice(Number(p.amountEtb))} · ${p.createdAt.toLocaleDateString()}`,
+    );
+  }
+
+  await ctx.reply(lines.join("\n"), {
+    parse_mode: "HTML",
+    reply_markup: navRow(),
+  });
+}
+
+export function registerPayments(bot: Bot<BotContext>) {
+  bot.command("payments", showPayments);
+}
+
+function humanStatus(s: string) {
+  return s.toLowerCase().split("_").map((w) => w[0].toUpperCase() + w.slice(1)).join(" ");
+}

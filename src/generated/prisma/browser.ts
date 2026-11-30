@@ -82,3 +82,8 @@ export type Payment = Prisma.PaymentModel
  * 
  */
 export type Favourite = Prisma.FavouriteModel
+/**
+ * Model BotSession
+ * 
+ */
+export type BotSession = Prisma.BotSessionModel

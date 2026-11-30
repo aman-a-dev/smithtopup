@@ -409,7 +409,8 @@ export const ModelName = {
   WebhookEvent: 'WebhookEvent',
   ProductPriceHistory: 'ProductPriceHistory',
   Payment: 'Payment',
-  Favourite: 'Favourite'
+  Favourite: 'Favourite',
+  BotSession: 'BotSession'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -425,7 +426,7 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
     omit: GlobalOmitOptions
   }
   meta: {
-    modelProps: "user" | "bigCategory" | "category" | "product" | "requirementField" | "order" | "orderItem" | "providerSubTransaction" | "voucherCode" | "webhookEvent" | "productPriceHistory" | "payment" | "favourite"
+    modelProps: "user" | "bigCategory" | "category" | "product" | "requirementField" | "order" | "orderItem" | "providerSubTransaction" | "voucherCode" | "webhookEvent" | "productPriceHistory" | "payment" | "favourite" | "botSession"
     txIsolationLevel: TransactionIsolationLevel
   }
   model: {
@@ -1391,6 +1392,80 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
         }
       }
     }
+    BotSession: {
+      payload: Prisma.$BotSessionPayload<ExtArgs>
+      fields: Prisma.BotSessionFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.BotSessionFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$BotSessionPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.BotSessionFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$BotSessionPayload>
+        }
+        findFirst: {
+          args: Prisma.BotSessionFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$BotSessionPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.BotSessionFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$BotSessionPayload>
+        }
+        findMany: {
+          args: Prisma.BotSessionFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$BotSessionPayload>[]
+        }
+        create: {
+          args: Prisma.BotSessionCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$BotSessionPayload>
+        }
+        createMany: {
+          args: Prisma.BotSessionCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.BotSessionCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$BotSessionPayload>[]
+        }
+        delete: {
+          args: Prisma.BotSessionDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$BotSessionPayload>
+        }
+        update: {
+          args: Prisma.BotSessionUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$BotSessionPayload>
+        }
+        deleteMany: {
+          args: Prisma.BotSessionDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.BotSessionUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.BotSessionUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$BotSessionPayload>[]
+        }
+        upsert: {
+          args: Prisma.BotSessionUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$BotSessionPayload>
+        }
+        aggregate: {
+          args: Prisma.BotSessionAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateBotSession>
+        }
+        groupBy: {
+          args: Prisma.BotSessionGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.BotSessionGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.BotSessionCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.BotSessionCountAggregateOutputType> | number
+        }
+      }
+    }
   }
 } & {
   other: {
@@ -1641,6 +1716,18 @@ export const FavouriteScalarFieldEnum = {
 } as const
 
 export type FavouriteScalarFieldEnum = (typeof FavouriteScalarFieldEnum)[keyof typeof FavouriteScalarFieldEnum]
+
+
+export const BotSessionScalarFieldEnum = {
+  id: 'id',
+  chatId: 'chatId',
+  userId: 'userId',
+  data: 'data',
+  updatedAt: 'updatedAt',
+  createdAt: 'createdAt'
+} as const
+
+export type BotSessionScalarFieldEnum = (typeof BotSessionScalarFieldEnum)[keyof typeof BotSessionScalarFieldEnum]
 
 
 export const SortOrder = {
@@ -2049,6 +2136,7 @@ export type GlobalOmitConfig = {
   productPriceHistory?: Prisma.ProductPriceHistoryOmit
   payment?: Prisma.PaymentOmit
   favourite?: Prisma.FavouriteOmit
+  botSession?: Prisma.BotSessionOmit
 }
 
 /* Types for Logging */

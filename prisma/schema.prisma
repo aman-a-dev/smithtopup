@@ -515,3 +515,20 @@ model Favourite {
   @@index([userId])
   @@map("favourites")
 }
+
+
+// ─────────────────────────────────────────────
+// BotSession  = FSM state for the Telegram bot (persistent)
+// Kept separate from Order/Payment — clearing this MUST NOT delete orders.
+// ─────────────────────────────────────────────
+model BotSession {
+  id        String   @id @default(cuid())
+  chatId    String   @unique   // ctx.chat.id as string
+  userId    String?             // resolved User.id, for convenience
+  data      Json     @default("{}")
+  updatedAt DateTime @updatedAt
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@map("bot_sessions")
+}
