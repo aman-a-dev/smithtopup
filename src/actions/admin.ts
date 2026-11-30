@@ -267,14 +267,73 @@ export async function getAllProducts(categoryId?: string) {
 // ─────────────────────────────────────────────
 
 /** Recent orders across all users with customer info and payment status. */
+// ─────────────────────────────────────────────
+// Orders (system-wide)
+// ─────────────────────────────────────────────
+
+export interface AdminOrderItem {
+  id: string;
+  productName: string;
+  quantity: number;
+  unitPriceEtb: number;
+  providerStatus: string | null;
+}
+
+export interface AdminOrder {
+  id: string;
+  reference: string;
+  status: OrderStatus;
+  totalAmountEtb: number;
+  createdAt: string;
+  userId: string;
+  user: {
+    id: string;
+    name: string | null;
+    username: string | null;
+    telegramId: string;
+  };
+  payment: {
+    status: PaymentStatus;
+    amountEtb: number;
+    verifiedAt: string | null;
+  } | null;
+  items: AdminOrderItem[];
+}
+
+export interface GetAllOrdersParams {
+  status?: OrderStatus;
+  search?: string;
+  limit?: number;
+  offset?: number;
+}
+
+/**
+ * Orders across all users with customer, payment, and item summaries.
+ * Supports status filter, text search (reference/customer), and pagination.
+ */
 export async function getAllOrders(
-  status?: string,
-  limit: number = 50,
-  offset: number = 0,
-) {
+  params: GetAllOrdersParams = {},
+): Promise<{ orders: AdminOrder[]; total: number }> {
   await requireAdminSession();
 
-  const where = status ? { status: status as OrderStatus } : undefined;
+  const { status, search, limit = 25, offset = 0 } = params;
+
+  const where: Prisma.OrderWhereInput = {};
+
+  if (status) where.status = status;
+
+  if (search) {
+    where.OR = [
+      { reference: { contains: search, mode: "insensitive" as const } },
+      { user: { name: { contains: search, mode: "insensitive" as const } } },
+      { user: { username: { contains: search, mode: "insensitive" as const } } },
+      {
+        user: {
+          telegramId: { contains: search, mode: "insensitive" as const },
+        },
+      },
+    ];
+  }
 
   const [orders, total] = await Promise.all([
     prisma.order.findMany({
@@ -303,9 +362,11 @@ export async function getAllOrders(
     prisma.order.count({ where }),
   ]);
 
-  return { orders: serializeDecimals(orders), total };
+  return {
+    orders: serializeDecimals(orders) as unknown as AdminOrder[],
+    total,
+  };
 }
-
 // ─────────────────────────────────────────────
 // Payments (system-wide)
 // ─────────────────────────────────────────────
