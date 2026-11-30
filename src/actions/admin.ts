@@ -171,8 +171,16 @@ export async function getDashboardStats(): Promise<DashboardStats> {
       status: row.status,
       count: row._count._all,
     })),
-    recentOrders: serializeDecimals(recentOrdersRaw),
-    recentPayments: serializeDecimals(recentPaymentsRaw),
+    // serializeDecimals converts Decimal/Date fields to strings at runtime,
+    // but its generic signature is an identity type, so it doesn't narrow
+    // the compile-time type on its own — cast to the shape we actually
+    // hand to the client once serialized.
+    recentOrders: serializeDecimals(
+      recentOrdersRaw,
+    ) as unknown as DashboardRecentOrder[],
+    recentPayments: serializeDecimals(
+      recentPaymentsRaw,
+    ) as unknown as DashboardRecentPayment[],
     shop2topup,
     linksEt,
   };
