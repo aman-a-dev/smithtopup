@@ -166,9 +166,9 @@ export default function AdminPaymentsPage() {
   const needsReviewCount =
     counts !== null
       ? counts.PENDING +
-        counts.VERIFYING +
-        counts.MANUAL_REVIEW +
-        counts.FAILED
+      counts.VERIFYING +
+      counts.MANUAL_REVIEW +
+      counts.FAILED
       : null;
 
   return (
