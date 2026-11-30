@@ -8,7 +8,8 @@ export const resolveBotUser: MiddlewareFn<BotContext> = async (ctx, next) => {
   if (!from) return next();
 
   const telegramId = String(from.id);
-  const name = [from.first_name, from.last_name].filter(Boolean).join(" ").trim() ||
+  const name =
+    [from.first_name, from.last_name].filter(Boolean).join(" ").trim() ||
     from.username ||
     `TG-${from.id}`;
   const avatar = null;
@@ -20,11 +21,19 @@ export const resolveBotUser: MiddlewareFn<BotContext> = async (ctx, next) => {
     create: { telegramId, name, username, avatar },
   });
 
-  ctx.state.user = user;
+  // Defensive: grammY normally initialises ctx.state = {}, but if the
+  // runtime bundler dropped the field initialiser we get `undefined` here.
+  // `??=` reinitialises it only when missing, and is a no-op otherwise.
+  const state = ((ctx as unknown as { state?: Record<string, unknown> })
+    .state ??= {});
+  state.user = user;
 
-  // Persist userId on the session row for observability
+  // Persist userId on the session row for observability (best-effort).
   await prisma.botSession
-    .updateMany({ where: { chatId: String(ctx.chat?.id ?? "") }, data: { userId: user.id } })
+    .updateMany({
+      where: { chatId: String(ctx.chat?.id ?? "") },
+      data: { userId: user.id },
+    })
     .catch(() => null);
 
   return next();
