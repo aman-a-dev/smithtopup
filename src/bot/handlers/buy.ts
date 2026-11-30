@@ -25,7 +25,11 @@ import {
 
 // ── Entry point ────────────────────────────────────────────────────────
 
-export async function startBuyFlow(ctx: BotContext, productId: string) {
+export async function startBuyFlow(
+  ctx: BotContext,
+  productId: string,
+  opts: { productPage?: number } = {},
+) {
   const product = await prisma.product.findFirst({
     where: { id: productId, isActive: true, inStock: true },
     include: { category: { include: { bigCategory: true } } },
@@ -47,24 +51,28 @@ export async function startBuyFlow(ctx: BotContext, productId: string) {
         : f.dataType === "SINGLE_SELECT"
           ? "single_select"
           : "text",
-    options:
-      Array.isArray(f.selectOptions)
-        ? (f.selectOptions as string[])
-        : undefined,
+    options: Array.isArray(f.selectOptions)
+      ? (f.selectOptions as string[])
+      : undefined,
   }));
 
   if (flowFields.length === 0) {
-    // No dynamic fields — shouldn't happen for topup products, but handle gracefully
     await ctx.reply("⚠️ This product cannot be purchased right now.");
     return;
   }
 
   setFlow(ctx, {
     step: "enter-player-id",
-    productId: product.id,
-    productName: product.name,
+    // breadcrumb — used by nav:back
+    bigCategoryId: product.category.bigCategory.id,
+    bigCategoryName: product.category.bigCategory.name,
     categoryId: product.categoryId,
     categoryName: product.category.name,
+    productPage: opts.productPage ?? 1,
+    // product info
+    productId: product.id,
+    productName: product.name,
+    // form state
     requirementFields: flowFields,
     requirements: {},
     currentFieldIndex: 0,
@@ -73,7 +81,6 @@ export async function startBuyFlow(ctx: BotContext, productId: string) {
 
   await askForField(ctx, 0, product.name, Number(product.sellPriceEtb));
 }
-
 async function askForField(
   ctx: BotContext,
   index: number,
