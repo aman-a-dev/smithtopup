@@ -4,13 +4,17 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   getAllProducts,
   getCatalogFilterOptions,
+  updateProduct,
   type AdminProduct,
   type CatalogFilterOption,
 } from "@/actions/admin";
 import { ProductDetailsDialog } from "@/components/admin/product-details-dialog";
+import { ProductEditDialog } from "@/components/admin/product-edit-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Spinner } from "@/components/ui/spinner";
+import { toast } from "@/components/ui/toast";
 import {
   Empty,
   EmptyContent,
@@ -31,10 +35,10 @@ import {
   IconRefresh,
   IconSearch,
   IconEye,
+  IconPencil,
 } from "@tabler/icons-react";
 import { cn, formatPrice } from "@/lib/utils";
 
-// ✅ helpers now match the serialized `number` types
 function formatUsd(value: number | null): string {
   if (value === null) return "—";
   return `$${value.toFixed(6)}`;
@@ -82,6 +86,13 @@ export default function AdminProductsPage() {
   );
   const [detailsOpen, setDetailsOpen] = useState(false);
 
+  // Edit dialog + in-flight toggle tracking
+  const [editingProduct, setEditingProduct] = useState<AdminProduct | null>(
+    null,
+  );
+  const [editOpen, setEditOpen] = useState(false);
+  const [togglingId, setTogglingId] = useState<string | null>(null);
+
   // ── load filter options once ──────────────────────────────────────────
   useEffect(() => {
     let cancelled = false;
@@ -125,11 +136,7 @@ export default function AdminProductsPage() {
   );
 
   useEffect(() => {
-    void load({
-      query: activeSearch,
-      bigCategoryId,
-      categoryId,
-    });
+    void load({ query: activeSearch, bigCategoryId, categoryId });
   }, [load, activeSearch, bigCategoryId, categoryId]);
 
   const onSubmit = (e: React.FormEvent) => {
@@ -154,6 +161,60 @@ export default function AdminProductsPage() {
     );
   }, [filterOptions.categories, bigCategoryId]);
 
+  // ── isActive toggle ───────────────────────────────────────────────────
+  const handleToggleActive = async (product: AdminProduct) => {
+    if (togglingId) return; // one at a time — prevents races
+    setTogglingId(product.id);
+    const next = !product.isActive;
+
+    try {
+      const result = await updateProduct({
+        id: product.id,
+        isActive: next,
+      });
+
+      if (!result.ok) {
+        toast.add({
+          title: "Couldn't update product",
+          description: result.error,
+          type: "error",
+        });
+        return;
+      }
+
+      toast.add({
+        title: next ? "Product activated" : "Product deactivated",
+        description: product.name,
+        type: "success",
+      });
+
+      setProducts(
+        (prev) =>
+          prev?.map((p) =>
+            p.id === product.id ? { ...p, isActive: next } : p,
+          ) ?? null,
+      );
+    } catch (err) {
+      toast.add({
+        title: "Couldn't update product",
+        description:
+          err instanceof Error ? err.message : "Something went wrong.",
+        type: "error",
+      });
+    } finally {
+      setTogglingId(null);
+    }
+  };
+
+  // ── merge sell-price edits back into the list ─────────────────────────
+  const handleProductSaved = (updated: AdminProduct) => {
+    setProducts(
+      (prev) =>
+        prev?.map((p) => (p.id === updated.id ? updated : p)) ?? null,
+    );
+  };
+
+  // ── render ────────────────────────────────────────────────────────────
   return (
     <div className="space-y-6 mx-5 my-3">
       {/* header */}
@@ -162,7 +223,7 @@ export default function AdminProductsPage() {
           <h1 className="font-heading text-2xl font-semibold">Products</h1>
           <p className="text-sm text-muted-foreground">
             Browse the catalog hierarchy — Big Category → Category → Product.
-            Filter by any level to narrow the list.
+            Edit sell prices and toggle availability inline.
           </p>
         </div>
         <Button
@@ -342,19 +403,55 @@ export default function AdminProductsPage() {
                   <TableCell className="text-right tabular-nums text-sm">
                     {formatUsd(product.providerPriceUsd)}
                   </TableCell>
+
+                  {/* sell price — click to edit */}
                   <TableCell className="text-right tabular-nums text-sm font-medium">
-                    {formatPrice(product.sellPriceEtb)}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingProduct(product);
+                        setEditOpen(true);
+                      }}
+                      className="group inline-flex items-center gap-1.5 rounded-md px-1 py-0.5 transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                      aria-label={`Edit sell price for ${product.name}`}
+                    >
+                      {formatPrice(product.sellPriceEtb)}
+                      <IconPencil className="size-3.5 opacity-40 transition-opacity group-hover:opacity-100" />
+                    </button>
                   </TableCell>
+
                   <TableCell>
                     <Badge active={product.inStock}>
                       {product.inStock ? "In stock" : "Out"}
                     </Badge>
                   </TableCell>
+
+                  {/* isActive — click to toggle */}
                   <TableCell>
-                    <Badge active={product.isActive}>
+                    <button
+                      type="button"
+                      onClick={() => void handleToggleActive(product)}
+                      disabled={togglingId === product.id}
+                      aria-pressed={product.isActive}
+                      aria-label={
+                        product.isActive
+                          ? `Deactivate ${product.name}`
+                          : `Activate ${product.name}`
+                      }
+                      className={cn(
+                        "inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-60",
+                        product.isActive
+                          ? "bg-primary text-primary-foreground hover:bg-primary/90"
+                          : "bg-muted text-muted-foreground hover:bg-muted/80",
+                      )}
+                    >
+                      {togglingId === product.id ? (
+                        <Spinner className="size-3" />
+                      ) : null}
                       {product.isActive ? "Active" : "Inactive"}
-                    </Badge>
+                    </button>
                   </TableCell>
+
                   <TableCell className="text-xs text-muted-foreground">
                     {product.lastSyncedAt
                       ? new Date(product.lastSyncedAt).toLocaleDateString()
@@ -384,6 +481,16 @@ export default function AdminProductsPage() {
         product={selectedProduct}
         open={detailsOpen}
         onOpenChange={setDetailsOpen}
+      />
+
+      <ProductEditDialog
+        product={editingProduct}
+        open={editOpen}
+        onOpenChange={(next) => {
+          setEditOpen(next);
+          if (!next) setEditingProduct(null);
+        }}
+        onSaved={handleProductSaved}
       />
     </div>
   );
