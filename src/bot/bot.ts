@@ -10,6 +10,7 @@ import { registerBuy } from "./handlers/buy";
 import { registerOrders } from "./handlers/orders";
 import { registerPayments } from "./handlers/payments";
 import { registerFavourites } from "./handlers/favourites";
+import { registerFallback } from "./handlers/fallback";
 
 function buildBot(): Bot<BotContext> {
   const token = process.env.BOT_TOKEN;
@@ -29,6 +30,8 @@ function buildBot(): Bot<BotContext> {
 
   // Register in this order — commands & reply-keyboard first, then callbacks,
   // then flow text handlers, then fallback.
+  bot.use(resolveBotUser);
+
   registerCommands(bot);
   registerNav(bot);
   registerProducts(bot);
@@ -36,6 +39,7 @@ function buildBot(): Bot<BotContext> {
   registerOrders(bot);
   registerPayments(bot);
   registerFavourites(bot);
+  registerFallback(bot);   // ← MUST be last
 
   bot.catch((err) => {
     console.error("[bot] uncaught:", err);
@@ -59,3 +63,5 @@ try {
 }
 
 export const bot = botInstance;
+
+

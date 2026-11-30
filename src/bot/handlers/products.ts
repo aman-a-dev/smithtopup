@@ -53,48 +53,43 @@ export async function showProducts(
     return;
   }
 
-  await ctx.reply("🛍 <b>Shop all products</b>\n\n📂 Choose a big category:", {
-    parse_mode: "HTML",
-  });
+  const totalProducts = bigCategories.reduce(
+    (sum, bc) =>
+      sum + bc.categories.reduce((s, c) => s + c._count.products, 0),
+    0,
+  );
 
+  const lines = [
+    "🛍 <b>Shop all products</b>",
+    "",
+    "📂 Choose a big category:",
+    "",
+    ...bigCategories.map((bc) => {
+      const count = bc.categories.reduce(
+        (s, c) => s + c._count.products,
+        0,
+      );
+      return `${bc.icon ?? "📦"} <b>${bc.name}</b> — ${count} products`;
+    }),
+    "",
+    `📊 ${bigCategories.length} categories · ${totalProducts} products total`,
+  ];
+
+  const kb = new InlineKeyboard();
   for (const bc of bigCategories) {
-    const productCount = bc.categories.reduce(
-      (sum, c) => sum + c._count.products,
+    const count = bc.categories.reduce(
+      (s, c) => s + c._count.products,
       0,
     );
-
-    const caption = [
-      `<b>${bc.icon ?? "📦"} ${bc.name}</b>`,
-      bc.description ?? null,
-      `${bc._count.categories} categories · ${productCount} products`,
-    ]
-      .filter((x): x is string => x !== null && x !== undefined)
-      .join("\n");
-
-    const kb = new InlineKeyboard().text(
-      `🛍 Browse ${bc.name}`,
-      `bc:${bc.id}`,
-    );
-
-    if (bc.imageUrl) {
-      try {
-        await ctx.replyWithPhoto(
-          `https://shop2topup.com/api/public/img/${bc.imageUrl}?w=800&q=80`,
-          { caption, parse_mode: "HTML", reply_markup: kb },
-        );
-        continue;
-      } catch {
-        /* fall through to text */
-      }
-    }
-
-    await ctx.reply(caption, {
-      parse_mode: "HTML",
-      reply_markup: kb,
-    });
+    kb.text(`${bc.icon ?? "📦"} ${bc.name} (${count})`, `bc:${bc.id}`).row();
   }
-}
+  kb.text("🏠 Home", "nav:home");
 
+  await ctx.reply(lines.join("\n"), {
+    parse_mode: "HTML",
+    reply_markup: kb,
+  });
+}
 // ─────────────────────────────────────────────
 // Level 2 — Categories in a BigCategory
 // ─────────────────────────────────────────────
