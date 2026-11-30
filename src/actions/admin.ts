@@ -7,7 +7,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getAccount, type AccountInfo } from "@/lib/shop2topup";
 import { getStatus as getLinksEtStatus } from "@/lib/payment";
-import type { OrderStatus, PaymentStatus ,UserRole} from "@/generated/prisma/enums";
+import type { OrderStatus, PaymentStatus, UserRole } from "@/generated/prisma/enums";
 
 // ─────────────────────────────────────────────
 // Shared helpers
@@ -240,7 +240,7 @@ export async function getAllCategories(bigCategoryId?: string) {
 // Catalog — Products (Level 3)
 // ─────────────────────────────────────────────
 
-/** All products with category + big-category breadcrumbs. */
+/** All products with category + big-category breadcrumbs. 
 export async function getAllProducts(categoryId?: string) {
   await requireAdminSession();
 
@@ -260,6 +260,7 @@ export async function getAllProducts(categoryId?: string) {
 
   return serializeDecimals(products);
 }
+*/
 
 // ─────────────────────────────────────────────
 // Orders (system-wide)
@@ -566,4 +567,137 @@ export async function getUserDetails(
     payments,
     favourites,
   }) as unknown as AdminUserDetails;
+}
+
+
+
+// ─────────────────────────────────────────────
+// Catalog — Products (Level 3, admin browser)
+// ─────────────────────────────────────────────
+
+import type { Prisma } from "@/generated/prisma/client";
+import type { ProductType } from "@/generated/prisma/enums";
+
+export type AdminProduct = {
+  id: string;
+  name: string;
+  description: string | null;
+  productType: ProductType;
+  providerItemId: number | null;
+  /** Nullable when the reseller account is reloading. */
+  providerPriceUsd: number | null;
+  sellPriceEtb: number;
+  isActive: boolean;
+  inStock: boolean;
+  sortOrder: number;
+  lastSyncedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+
+  category: {
+    id: string;
+    name: string;
+    bigCategoryId: string;
+    bigCategory: {
+      id: string;
+      name: string;
+      icon: string | null;
+    };
+  };
+
+  _count: {
+    orderItems: number;
+    favourites: number;
+    priceHistory: number;
+  };
+};
+
+export type CatalogFilterOption = {
+  id: string;
+  name: string;
+  bigCategoryId?: string;
+};
+
+/**
+ * Level-3 products for the admin browser, with the full breadcrumb
+ * (BigCategory → Category → Product) in one query.
+ */
+export async function getAllProducts(params: {
+  query?: string;
+  bigCategoryId?: string;
+  categoryId?: string;
+}): Promise<AdminProduct[]> {
+  await requireAdminSession();
+
+  const { query, bigCategoryId, categoryId } = params;
+
+  const where: Prisma.ProductWhereInput = {};
+
+  if (query) {
+    where.OR = [
+      { name: { contains: query, mode: "insensitive" } },
+      { description: { contains: query, mode: "insensitive" } },
+      { category: { name: { contains: query, mode: "insensitive" } } },
+      {
+        category: {
+          bigCategory: { name: { contains: query, mode: "insensitive" } },
+        },
+      },
+    ];
+  }
+
+  if (categoryId) {
+    where.categoryId = categoryId;
+  } else if (bigCategoryId) {
+    where.category = { bigCategoryId };
+  }
+
+  const products = await prisma.product.findMany({
+    where,
+    include: {
+      category: {
+        include: {
+          bigCategory: true,
+        },
+      },
+      _count: {
+        select: {
+          orderItems: true,
+          favourites: true,
+          priceHistory: true,
+        },
+      },
+    },
+    orderBy: [
+      { category: { bigCategory: { sortOrder: "asc" } } },
+      { category: { sortOrder: "asc" } },
+      { sortOrder: "asc" },
+      { createdAt: "desc" },
+    ],
+  });
+
+  return serializeDecimals(products) as unknown as AdminProduct[];
+}
+
+/** Big categories + categories used to build the cascading filter dropdowns. */
+export async function getCatalogFilterOptions(): Promise<{
+  bigCategories: CatalogFilterOption[];
+  categories: CatalogFilterOption[];
+}> {
+  await requireAdminSession();
+
+  const [bigCategories, categories] = await Promise.all([
+    prisma.bigCategory.findMany({
+      where: { isActive: true },
+      orderBy: { sortOrder: "asc" },
+      select: { id: true, name: true },
+    }),
+    prisma.category.findMany({
+      where: { isActive: true },
+      orderBy: { sortOrder: "asc" },
+      select: { id: true, name: true, bigCategoryId: true },
+    }),
+  ]);
+
+  return { bigCategories, categories };
 }
