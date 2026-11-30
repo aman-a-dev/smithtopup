@@ -372,29 +372,342 @@ export async function getAllOrders(
 // ─────────────────────────────────────────────
 
 /** All pending or failed payments requiring manual review (or a specific status). */
-export async function getAllPayments(status?: string) {
+// ─────────────────────────────────────────────
+// Payments (system-wide)
+// ─────────────────────────────────────────────
+
+/**
+ * Filter for the payments list:
+ * - "needs_review" → PENDING | VERIFYING | MANUAL_REVIEW | FAILED  (default)
+ * - "all"          → no status filter
+ * - PaymentStatus  → one specific status
+ */
+export type PaymentsFilter = "needs_review" | "all" | PaymentStatus;
+
+export interface AdminPayment {
+  id: string;
+  amountEtb: number;
+  status: PaymentStatus;
+  receiptReference: string;
+  verificationAttempts: number;
+  verifiedAt: string | null;
+  failureReason: string | null;
+  createdAt: string;
+  updatedAt: string;
+  order: {
+    id: string;
+    reference: string;
+    status: OrderStatus;
+    totalAmountEtb: number;
+    user: {
+      id: string;
+      name: string | null;
+      username: string | null;
+      telegramId: string;
+    };
+  };
+}
+
+export interface AdminPaymentDetails extends AdminPayment {
+  providerRaw: unknown;
+  order: AdminPayment["order"] & {
+    createdAt: string;
+    items: AdminOrderItem[];
+  };
+}
+
+export interface GetAllPaymentsParams {
+  filter?: PaymentsFilter;
+  search?: string;
+  limit?: number;
+  offset?: number;
+}
+
+export interface PaymentStatusCounts {
+  PENDING: number;
+  VERIFYING: number;
+  VERIFIED: number;
+  MANUAL_REVIEW: number;
+  FAILED: number;
+}
+
+const NEEDS_REVIEW_STATUSES: PaymentStatus[] = [
+  "PENDING",
+  "VERIFYING",
+  "MANUAL_REVIEW",
+  "FAILED",
+];
+
+/** Paginated payment list with filter + text search. */
+export async function getAllPayments(
+  params: GetAllPaymentsParams = {},
+): Promise<{ payments: AdminPayment[]; total: number }> {
   await requireAdminSession();
 
-  const payments = await prisma.payment.findMany({
-    where: status
-      ? { status: status as PaymentStatus }
-      : { status: { in: ["PENDING", "VERIFYING", "MANUAL_REVIEW", "FAILED"] } },
-    orderBy: { createdAt: "desc" },
-    include: {
+  const { filter = "needs_review", search, limit = 25, offset = 0 } = params;
+
+  let statusFilter: PaymentStatus | PaymentStatus[] | undefined;
+  if (filter === "needs_review") {
+    statusFilter = NEEDS_REVIEW_STATUSES;
+  } else if (filter === "all") {
+    statusFilter = undefined;
+  } else {
+    statusFilter = filter;
+  }
+
+  const where: Prisma.PaymentWhereInput = {};
+
+  if (statusFilter) {
+    where.status = Array.isArray(statusFilter)
+      ? { in: statusFilter }
+      : statusFilter;
+  }
+
+  if (search) {
+    where.OR = [
+      { receiptReference: { contains: search, mode: "insensitive" } },
+      { order: { reference: { contains: search, mode: "insensitive" } } },
+      { order: { user: { name: { contains: search, mode: "insensitive" } } } },
+      {
+        order: {
+          user: { username: { contains: search, mode: "insensitive" } },
+        },
+      },
+      {
+        order: {
+          user: { telegramId: { contains: search, mode: "insensitive" } },
+        },
+      },
+    ];
+  }
+
+  const [payments, total] = await Promise.all([
+    prisma.payment.findMany({
+      where,
+      orderBy: { createdAt: "desc" },
+      take: limit,
+      skip: offset,
+      select: {
+        id: true,
+        amountEtb: true,
+        status: true,
+        receiptReference: true,
+        verificationAttempts: true,
+        verifiedAt: true,
+        failureReason: true,
+        createdAt: true,
+        updatedAt: true,
+        order: {
+          select: {
+            id: true,
+            reference: true,
+            status: true,
+            totalAmountEtb: true,
+            user: {
+              select: {
+                id: true,
+                name: true,
+                username: true,
+                telegramId: true,
+              },
+            },
+          },
+        },
+      },
+    }),
+    prisma.payment.count({ where }),
+  ]);
+
+  return {
+    payments: serializeDecimals(payments) as unknown as AdminPayment[],
+    total,
+  };
+}
+
+/** Full payment record with the linked order and its items. */
+export async function getPaymentDetails(
+  paymentId: string,
+): Promise<AdminPaymentDetails> {
+  await requireAdminSession();
+
+  const payment = await prisma.payment.findUnique({
+    where: { id: paymentId },
+    select: {
+      id: true,
+      amountEtb: true,
+      status: true,
+      receiptReference: true,
+      verificationAttempts: true,
+      verifiedAt: true,
+      failureReason: true,
+      providerRaw: true,
+      createdAt: true,
+      updatedAt: true,
       order: {
         select: {
           id: true,
           reference: true,
+          status: true,
           totalAmountEtb: true,
-          user: { select: { name: true, username: true, telegramId: true } },
+          createdAt: true,
+          user: {
+            select: {
+              id: true,
+              name: true,
+              username: true,
+              telegramId: true,
+            },
+          },
+          items: {
+            select: {
+              id: true,
+              productName: true,
+              quantity: true,
+              unitPriceEtb: true,
+              providerStatus: true,
+            },
+          },
         },
       },
     },
   });
 
-  return serializeDecimals(payments);
+  if (!payment) throw new Error("Payment not found.");
+
+  return serializeDecimals(payment) as unknown as AdminPaymentDetails;
 }
 
+/** Counts per payment status, for the stat pills at the top of the page. */
+export async function getPaymentStatusCounts(): Promise<PaymentStatusCounts> {
+  await requireAdminSession();
+
+  const rows = await prisma.payment.groupBy({
+    by: ["status"],
+    _count: { _all: true },
+  });
+
+  const counts: PaymentStatusCounts = {
+    PENDING: 0,
+    VERIFYING: 0,
+    VERIFIED: 0,
+    MANUAL_REVIEW: 0,
+    FAILED: 0,
+  };
+
+  for (const row of rows) {
+    counts[row.status] = row._count._all;
+  }
+
+  return counts;
+}
+
+const verifyPaymentSchema = z.object({
+  paymentId: z.string().min(1),
+});
+
+/**
+ * Manually approve a payment. Sets the payment to VERIFIED (with `verifiedAt`)
+ * and flips the linked order to PAID.
+ */
+export async function verifyPaymentManually(
+  input: z.infer<typeof verifyPaymentSchema>,
+) {
+  await requireAdminSession();
+
+  const parsed = verifyPaymentSchema.safeParse(input);
+  if (!parsed.success) {
+    return { ok: false as const, error: "Invalid payment id." };
+  }
+
+  const payment = await prisma.payment.findUnique({
+    where: { id: parsed.data.paymentId },
+    select: { id: true, status: true, orderId: true },
+  });
+
+  if (!payment) {
+    return { ok: false as const, error: "Payment not found." };
+  }
+  if (payment.status === "VERIFIED") {
+    return { ok: false as const, error: "Payment is already verified." };
+  }
+
+  await prisma.$transaction([
+    prisma.payment.update({
+      where: { id: payment.id },
+      data: {
+        status: "VERIFIED",
+        verifiedAt: new Date(),
+        failureReason: null,
+      },
+    }),
+    prisma.order.update({
+      where: { id: payment.orderId },
+      data: { status: "PAID" },
+    }),
+  ]);
+
+  revalidatePath("/admin/payments");
+  revalidatePath("/admin/orders");
+
+  return { ok: true as const };
+}
+
+const rejectPaymentSchema = z.object({
+  paymentId: z.string().min(1),
+  reason: z.string().trim().min(1, "Reason is required.").max(500),
+});
+
+/**
+ * Manually reject a payment. Sets the payment to FAILED with a reason and
+ * cancels the linked order.
+ */
+export async function rejectPaymentManually(
+  input: z.infer<typeof rejectPaymentSchema>,
+) {
+  await requireAdminSession();
+
+  const parsed = rejectPaymentSchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      ok: false as const,
+      error: parsed.error.issues[0]?.message ?? "Invalid input.",
+    };
+  }
+
+  const payment = await prisma.payment.findUnique({
+    where: { id: parsed.data.paymentId },
+    select: { id: true, status: true, orderId: true },
+  });
+
+  if (!payment) {
+    return { ok: false as const, error: "Payment not found." };
+  }
+  if (payment.status === "VERIFIED") {
+    return {
+      ok: false as const,
+      error: "Cannot reject an already verified payment.",
+    };
+  }
+
+  await prisma.$transaction([
+    prisma.payment.update({
+      where: { id: payment.id },
+      data: {
+        status: "FAILED",
+        failureReason: parsed.data.reason,
+      },
+    }),
+    prisma.order.update({
+      where: { id: payment.orderId },
+      data: { status: "CANCELLED" },
+    }),
+  ]);
+
+  revalidatePath("/admin/payments");
+  revalidatePath("/admin/orders");
+
+  return { ok: true as const };
+}
 // ─────────────────────────────────────────────
 // Catalog mutations
 // ─────────────────────────────────────────────
