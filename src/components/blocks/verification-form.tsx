@@ -13,6 +13,7 @@ import {
   validatePlayerForProduct,
   type ProductRequirement,
 } from "@/actions/user";
+import { ConfirmDialog } from "@/components/blocks/confirm-dialog";
 import { formatPrice, type Serialized } from "@/lib/utils";
 import type { ProductModel } from "@/generated/prisma/models";
 
@@ -35,6 +36,9 @@ export function VerificationForm({ product, onVerified }: VerificationFormProps)
   const [quantity, setQuantity] = useState(1);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+  const [pendingVerified, setPendingVerified] = useState<VerifiedPlayer | null>(
+    null,
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -79,12 +83,20 @@ export function VerificationForm({ product, onVerified }: VerificationFormProps)
         return;
       }
 
-      onVerified({
+      // Show the returned player info and let the user confirm it's
+      // the right account before moving on to checkout.
+      setPendingVerified({
         player: result.player,
         quantity,
         requirements: values,
       });
     });
+  }
+
+  function handleConfirm() {
+    if (!pendingVerified) return;
+    onVerified(pendingVerified);
+    setPendingVerified(null);
   }
 
   if (fields === null) {
@@ -219,6 +231,30 @@ export function VerificationForm({ product, onVerified }: VerificationFormProps)
           </>
         )}
       </Button>
+
+      <ConfirmDialog
+        open={pendingVerified !== null}
+        onOpenChange={(open) => {
+          if (!open) setPendingVerified(null);
+        }}
+        title="Confirm player"
+        description="Make sure this is the account you want to top up."
+        confirmLabel="Yes, this is me"
+        cancelLabel="Go back"
+        onConfirm={handleConfirm}
+      >
+        {pendingVerified ? (
+          <div className="rounded-lg border bg-muted/30 p-3 text-sm">
+            <p className="font-medium">{pendingVerified.player.name}</p>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              ID: {pendingVerified.player.id}
+              {pendingVerified.player.region
+                ? ` · ${pendingVerified.player.region}`
+                : ""}
+            </p>
+          </div>
+        ) : null}
+      </ConfirmDialog>
     </form>
   );
 }

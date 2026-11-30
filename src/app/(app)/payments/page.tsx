@@ -80,7 +80,7 @@ async function PaymentsList() {
           </EmptyDescription>
         </EmptyHeader>
         <EmptyContent>
-          <Link href="/orders" className={buttonVariants({ variant: "outline" })}>
+          <Link href="/orders" className={buttonVariants()}>
             View orders
           </Link>
         </EmptyContent>

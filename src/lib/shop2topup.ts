@@ -176,10 +176,24 @@ export async function validatePlayer(data: {
   player_id: string | number;
   requirements?: Record<string, string>;
 }) {
-  return request<{ player: PlayerInfo }>("/player/validate", {
+  const response = await request<{ player: PlayerInfo }>("/player/validate", {
     method: "POST",
     body: JSON.stringify(data),
   });
+
+  // The official docs (shop2topup.com/en/reseller-api/docs/player#validate)
+  // document the player payload under `player`:
+  //   { "success": true, "player": { "player_id": ..., "player_name": ..., "region": ... } }
+  // but the live API has been observed returning it under `data` instead:
+  //   { "success": true, "data": { "player_id": ..., "player_name": ..., "region": ... } }
+  // Normalize both shapes here so every caller can keep reading `response.player`.
+  const raw = response as unknown as {
+    player?: PlayerInfo;
+    data?: PlayerInfo;
+  };
+  const player = raw.player ?? raw.data;
+
+  return { ...response, player };
 }
 
 /* ---------- Orders ---------- */

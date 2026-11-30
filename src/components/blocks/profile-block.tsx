@@ -80,7 +80,7 @@ export function ProfileBlock({ user }: ProfileBlockProps) {
                 </p>
               ) : null}
               {user.role === "ADMIN" ? (
-                <span className="mt-1 inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
+                <span className="mt-1 inline-flex items-center gap-1 rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary dark:text-primary">
                   <IconShieldCog className="size-3" aria-hidden />
                   Admin
                 </span>
@@ -196,10 +196,10 @@ export function ProfileBlock({ user }: ProfileBlockProps) {
             <Item
               render={<Link href="/admin" />}
               variant="outline"
-              className="border-emerald-500/30 bg-emerald-500/5 hover:bg-emerald-500/10 dark:bg-emerald-500/5 dark:hover:bg-emerald-500/10"
+              className="border-primary/30 bg-primary/5 hover:bg-primary/10 dark:bg-primary/5 dark:hover:bg-primary/10"
             >
               <ItemMedia variant="icon">
-                <IconShieldCog className="text-emerald-600 dark:text-emerald-400" />
+                <IconShieldCog className="text-primary dark:text-primary" />
               </ItemMedia>
               <ItemContent>
                 <ItemTitle>Admin panel</ItemTitle>
