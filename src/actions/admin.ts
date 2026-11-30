@@ -7,7 +7,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getAccount, type AccountInfo } from "@/lib/shop2topup";
 import { getStatus as getLinksEtStatus } from "@/lib/payment";
-import type { OrderStatus, PaymentStatus } from "@/generated/prisma/enums";
+import type { OrderStatus, PaymentStatus ,UserRole} from "@/generated/prisma/enums";
 
 // ─────────────────────────────────────────────
 // Shared helpers
@@ -421,4 +421,149 @@ export async function updateProduct(
   revalidatePath("/admin");
 
   return { ok: true as const, product: serializeDecimals(updated) };
+}
+
+// ─────────────────────────────────────────────
+// User details (admin drill-down)
+// ─────────────────────────────────────────────
+
+export interface AdminUserDetails {
+  user: {
+    id: string;
+    avatar: string | null;
+    telegramId: string;
+    username: string | null;
+    name: string | null;
+    phone: string | null;
+    role: UserRole;
+    createdAt: string;
+  };
+  orders: Array<{
+    id: string;
+    reference: string;
+    status: OrderStatus;
+    totalAmountEtb: string;
+    createdAt: string;
+    items: Array<{
+      id: string;
+      productName: string;
+      quantity: number;
+      unitPriceEtb: string;
+      providerStatus: string | null;
+    }>;
+    payment: { status: PaymentStatus; amountEtb: string } | null;
+  }>;
+  payments: Array<{
+    id: string;
+    amountEtb: string;
+    status: PaymentStatus;
+    receiptReference: string;
+    createdAt: string;
+    order: { reference: string };
+  }>;
+  favourites: Array<{
+    id: string;
+    createdAt: string;
+    product: {
+      id: string;
+      name: string;
+      sellPriceEtb: string;
+      isActive: boolean;
+      inStock: boolean;
+      category: { name: string; bigCategory: { name: string } };
+    };
+  }>;
+}
+
+/** Full drill-down payload for one user. */
+export async function getUserDetails(
+  userId: string,
+): Promise<AdminUserDetails> {
+  await requireAdminSession();
+
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: {
+      id: true,
+      avatar: true,
+      telegramId: true,
+      username: true,
+      name: true,
+      phone: true,
+      role: true,
+      createdAt: true,
+    },
+  });
+
+  if (!user) {
+    throw new Error("User not found");
+  }
+
+  const [orders, payments, favourites] = await Promise.all([
+    prisma.order.findMany({
+      where: { userId },
+      orderBy: { createdAt: "desc" },
+      take: 50,
+      select: {
+        id: true,
+        reference: true,
+        status: true,
+        totalAmountEtb: true,
+        createdAt: true,
+        items: {
+          select: {
+            id: true,
+            productName: true,
+            quantity: true,
+            unitPriceEtb: true,
+            providerStatus: true,
+          },
+        },
+        payment: { select: { status: true, amountEtb: true } },
+      },
+    }),
+    prisma.payment.findMany({
+      where: { order: { userId } },
+      orderBy: { createdAt: "desc" },
+      take: 50,
+      select: {
+        id: true,
+        amountEtb: true,
+        status: true,
+        receiptReference: true,
+        createdAt: true,
+        order: { select: { reference: true } },
+      },
+    }),
+    prisma.favourite.findMany({
+      where: { userId },
+      orderBy: { createdAt: "desc" },
+      select: {
+        id: true,
+        createdAt: true,
+        product: {
+          select: {
+            id: true,
+            name: true,
+            sellPriceEtb: true,
+            isActive: true,
+            inStock: true,
+            category: {
+              select: {
+                name: true,
+                bigCategory: { select: { name: true } },
+              },
+            },
+          },
+        },
+      },
+    }),
+  ]);
+
+  return serializeDecimals({
+    user,
+    orders,
+    payments,
+    favourites,
+  }) as unknown as AdminUserDetails;
 }
