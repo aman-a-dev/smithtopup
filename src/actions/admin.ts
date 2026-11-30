@@ -2,6 +2,12 @@
 
 import prisma from "@/lib/prisma";
 import { requireAdmin } from "@/lib/auth/get-user";
+import { serializeDecimals } from "@/lib/utils";
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { getAccount, type AccountInfo } from "@/lib/shop2topup";
+import { getStatus as getLinksEtStatus } from "@/lib/payment";
+import type { OrderStatus, PaymentStatus } from "@/generated/prisma/enums";
 
 // ─────────────────────────────────────────────
 // Shared helpers
@@ -12,13 +18,194 @@ async function requireAdminSession() {
   await requireAdmin();
 }
 
+function errorMessage(err: unknown, fallback: string): string {
+  const code = (err as { code?: string })?.code;
+  if (code) return `${fallback} (${code})`;
+  if (err instanceof Error && err.message) return err.message;
+  return fallback;
+}
+
+// ─────────────────────────────────────────────
+// Dashboard — the /admin overview page
+// ─────────────────────────────────────────────
+
+export interface DashboardCounts {
+  totalUsers: number;
+  totalOrders: number;
+  totalProducts: number;
+  activeProducts: number;
+  reviewPayments: number;
+}
+
+export interface DashboardOrderStatusBreakdown {
+  status: OrderStatus;
+  count: number;
+}
+
+export interface DashboardRecentOrder {
+  id: string;
+  reference: string;
+  status: OrderStatus;
+  totalAmountEtb: string;
+  createdAt: string;
+  user: { name: string | null; username: string | null; telegramId: string };
+  payment: { status: PaymentStatus } | null;
+}
+
+export interface DashboardRecentPayment {
+  id: string;
+  amountEtb: string;
+  status: PaymentStatus;
+  receiptReference: string;
+  createdAt: string;
+  order: {
+    reference: string;
+    user: { name: string | null; username: string | null };
+  };
+}
+
+export type ProviderResult<T> =
+  | { ok: true; data: T }
+  | { ok: false; error: string };
+
+export interface DashboardStats {
+  counts: DashboardCounts;
+  revenueEtb: number;
+  ordersByStatus: DashboardOrderStatusBreakdown[];
+  recentOrders: DashboardRecentOrder[];
+  recentPayments: DashboardRecentPayment[];
+  shop2topup: ProviderResult<AccountInfo>;
+  linksEt: ProviderResult<Record<string, unknown>>;
+}
+
+/** Everything the /admin overview page needs, fetched in parallel. */
+export async function getDashboardStats(): Promise<DashboardStats> {
+  await requireAdminSession();
+
+  const [
+    totalUsers,
+    totalOrders,
+    totalProducts,
+    activeProducts,
+    reviewPayments,
+    ordersByStatusRaw,
+    verifiedRevenue,
+    recentOrdersRaw,
+    recentPaymentsRaw,
+    shop2topup,
+    linksEt,
+  ] = await Promise.all([
+    prisma.user.count(),
+    prisma.order.count(),
+    prisma.product.count(),
+    prisma.product.count({ where: { isActive: true } }),
+    prisma.payment.count({
+      where: { status: { in: ["PENDING", "VERIFYING", "MANUAL_REVIEW"] } },
+    }),
+    prisma.order.groupBy({ by: ["status"], _count: { _all: true } }),
+    prisma.payment.aggregate({
+      where: { status: "VERIFIED" },
+      _sum: { amountEtb: true },
+    }),
+    prisma.order.findMany({
+      take: 6,
+      orderBy: { createdAt: "desc" },
+      select: {
+        id: true,
+        reference: true,
+        status: true,
+        totalAmountEtb: true,
+        createdAt: true,
+        user: { select: { name: true, username: true, telegramId: true } },
+        payment: { select: { status: true } },
+      },
+    }),
+    prisma.payment.findMany({
+      where: { status: { in: ["PENDING", "VERIFYING", "MANUAL_REVIEW"] } },
+      take: 6,
+      orderBy: { createdAt: "desc" },
+      select: {
+        id: true,
+        amountEtb: true,
+        status: true,
+        receiptReference: true,
+        createdAt: true,
+        order: {
+          select: {
+            reference: true,
+            user: { select: { name: true, username: true } },
+          },
+        },
+      },
+    }),
+    getAccount()
+      .then((res) => {
+        const data = res as unknown as { account: AccountInfo };
+        return { ok: true as const, data: data.account };
+      })
+      .catch((err) => ({
+        ok: false as const,
+        error: errorMessage(err, "Couldn't reach shop2topup."),
+      })),
+    getLinksEtStatus()
+      .then((data) => ({
+        ok: true as const,
+        data: data as Record<string, unknown>,
+      }))
+      .catch((err) => ({
+        ok: false as const,
+        error: errorMessage(err, "Couldn't reach links.et."),
+      })),
+  ]);
+
+  return {
+    counts: {
+      totalUsers,
+      totalOrders,
+      totalProducts,
+      activeProducts,
+      reviewPayments,
+    },
+    revenueEtb: Number(verifiedRevenue._sum.amountEtb ?? 0),
+    ordersByStatus: ordersByStatusRaw.map((row) => ({
+      status: row.status,
+      count: row._count._all,
+    })),
+    recentOrders: serializeDecimals(recentOrdersRaw),
+    recentPayments: serializeDecimals(recentPaymentsRaw),
+    shop2topup,
+    linksEt,
+  };
+}
+
 // ─────────────────────────────────────────────
 // Users (system-wide)
 // ─────────────────────────────────────────────
 
 /** All users with optional text search on name / username / telegramId. */
 export async function getAllUsers(search?: string, limit: number = 50) {
+  await requireAdminSession();
 
+  const where = search
+    ? {
+      OR: [
+        { name: { contains: search, mode: "insensitive" as const } },
+        { username: { contains: search, mode: "insensitive" as const } },
+        { telegramId: { contains: search, mode: "insensitive" as const } },
+      ],
+    }
+    : undefined;
+
+  const users = await prisma.user.findMany({
+    where,
+    orderBy: { createdAt: "desc" },
+    take: limit,
+    include: {
+      _count: { select: { orders: true, favourites: true } },
+    },
+  });
+
+  return serializeDecimals(users);
 }
 
 // ─────────────────────────────────────────────
@@ -27,7 +214,18 @@ export async function getAllUsers(search?: string, limit: number = 50) {
 
 /** All categories with their big-category parent and product counts. */
 export async function getAllCategories(bigCategoryId?: string) {
+  await requireAdminSession();
 
+  const categories = await prisma.category.findMany({
+    where: bigCategoryId ? { bigCategoryId } : undefined,
+    orderBy: [{ bigCategoryId: "asc" }, { sortOrder: "asc" }],
+    include: {
+      bigCategory: { select: { id: true, name: true } },
+      _count: { select: { products: true } },
+    },
+  });
+
+  return serializeDecimals(categories);
 }
 
 // ─────────────────────────────────────────────
@@ -36,7 +234,23 @@ export async function getAllCategories(bigCategoryId?: string) {
 
 /** All products with category + big-category breadcrumbs. */
 export async function getAllProducts(categoryId?: string) {
+  await requireAdminSession();
 
+  const products = await prisma.product.findMany({
+    where: categoryId ? { categoryId } : undefined,
+    orderBy: [{ categoryId: "asc" }, { sortOrder: "asc" }],
+    include: {
+      category: {
+        select: {
+          id: true,
+          name: true,
+          bigCategory: { select: { id: true, name: true } },
+        },
+      },
+    },
+  });
+
+  return serializeDecimals(products);
 }
 
 // ─────────────────────────────────────────────
@@ -47,33 +261,156 @@ export async function getAllProducts(categoryId?: string) {
 export async function getAllOrders(
   status?: string,
   limit: number = 50,
-  offset: number = 0
+  offset: number = 0,
 ) {
+  await requireAdminSession();
 
+  const where = status ? { status: status as OrderStatus } : undefined;
+
+  const [orders, total] = await Promise.all([
+    prisma.order.findMany({
+      where,
+      orderBy: { createdAt: "desc" },
+      take: limit,
+      skip: offset,
+      include: {
+        user: {
+          select: { id: true, name: true, username: true, telegramId: true },
+        },
+        payment: {
+          select: { status: true, amountEtb: true, verifiedAt: true },
+        },
+        items: {
+          select: {
+            id: true,
+            productName: true,
+            quantity: true,
+            unitPriceEtb: true,
+            providerStatus: true,
+          },
+        },
+      },
+    }),
+    prisma.order.count({ where }),
+  ]);
+
+  return { orders: serializeDecimals(orders), total };
 }
 
 // ─────────────────────────────────────────────
 // Payments (system-wide)
 // ─────────────────────────────────────────────
 
-/** All pending or failed payments requiring manual review. */
+/** All pending or failed payments requiring manual review (or a specific status). */
 export async function getAllPayments(status?: string) {
+  await requireAdminSession();
 
+  const payments = await prisma.payment.findMany({
+    where: status
+      ? { status: status as PaymentStatus }
+      : { status: { in: ["PENDING", "VERIFYING", "MANUAL_REVIEW", "FAILED"] } },
+    orderBy: { createdAt: "desc" },
+    include: {
+      order: {
+        select: {
+          id: true,
+          reference: true,
+          totalAmountEtb: true,
+          user: { select: { name: true, username: true, telegramId: true } },
+        },
+      },
+    },
+  });
+
+  return serializeDecimals(payments);
 }
 
-/** This function is used to update bigCategory  toggle isActive rows and and icon (icon is only emoji) */
-export async function updateBigCategory() {
-  await requireAdminSession();
-  return null
-}
-/** This function is used to update Category  toggle isActive rows and sortOrder and icon (icon is only emoji) */
-export async function updateCategory() {
-  await requireAdminSession();
-  return null
-}
-/** This function is used to update product's sellPriceEtb abd toggle isActive rows and sortOrder */
+// ─────────────────────────────────────────────
+// Catalog mutations
+// ─────────────────────────────────────────────
 
-export async function updateProduct() {
+const updateBigCategorySchema = z.object({
+  id: z.string().min(1),
+  isActive: z.boolean().optional(),
+  icon: z.string().max(8).optional(), // emoji only
+});
+
+/** Toggle a big-category's isActive flag and/or set its icon (emoji only). */
+export async function updateBigCategory(
+  input: z.infer<typeof updateBigCategorySchema>,
+) {
   await requireAdminSession();
-  return null
+
+  const parsed = updateBigCategorySchema.safeParse(input);
+  if (!parsed.success) {
+    return { ok: false as const, error: "Invalid big-category update." };
+  }
+
+  const { id, ...data } = parsed.data;
+  if (Object.keys(data).length === 0) {
+    return { ok: false as const, error: "Nothing to update." };
+  }
+
+  const updated = await prisma.bigCategory.update({ where: { id }, data });
+  revalidatePath("/admin");
+
+  return { ok: true as const, bigCategory: serializeDecimals(updated) };
+}
+
+const updateCategorySchema = z.object({
+  id: z.string().min(1),
+  isActive: z.boolean().optional(),
+  sortOrder: z.number().int().optional(),
+  icon: z.string().max(8).optional(), // emoji only
+});
+
+/** Toggle a category's isActive flag, sortOrder, and/or icon (emoji only). */
+export async function updateCategory(
+  input: z.infer<typeof updateCategorySchema>,
+) {
+  await requireAdminSession();
+
+  const parsed = updateCategorySchema.safeParse(input);
+  if (!parsed.success) {
+    return { ok: false as const, error: "Invalid category update." };
+  }
+
+  const { id, ...data } = parsed.data;
+  if (Object.keys(data).length === 0) {
+    return { ok: false as const, error: "Nothing to update." };
+  }
+
+  const updated = await prisma.category.update({ where: { id }, data });
+  revalidatePath("/admin");
+
+  return { ok: true as const, category: serializeDecimals(updated) };
+}
+
+const updateProductSchema = z.object({
+  id: z.string().min(1),
+  sellPriceEtb: z.number().positive().optional(),
+  isActive: z.boolean().optional(),
+  sortOrder: z.number().int().optional(),
+});
+
+/** Update a product's retail price (ETB), isActive flag, and/or sortOrder. */
+export async function updateProduct(
+  input: z.infer<typeof updateProductSchema>,
+) {
+  await requireAdminSession();
+
+  const parsed = updateProductSchema.safeParse(input);
+  if (!parsed.success) {
+    return { ok: false as const, error: "Invalid product update." };
+  }
+
+  const { id, ...data } = parsed.data;
+  if (Object.keys(data).length === 0) {
+    return { ok: false as const, error: "Nothing to update." };
+  }
+
+  const updated = await prisma.product.update({ where: { id }, data });
+  revalidatePath("/admin");
+
+  return { ok: true as const, product: serializeDecimals(updated) };
 }

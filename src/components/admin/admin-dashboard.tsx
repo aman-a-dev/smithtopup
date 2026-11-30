@@ -1,0 +1,487 @@
+"use client";
+
+import { motion } from "motion/react";
+import {
+  IconUsers,
+  IconShoppingCart,
+  IconCoins,
+  IconAlertTriangle,
+  IconBox,
+  IconWallet,
+  IconPlugConnected,
+} from "@tabler/icons-react";
+import { Bar, BarChart, CartesianGrid, XAxis } from "recharts";
+
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+} from "@/components/ui/card";
+import {
+  Table,
+  TableHeader,
+  TableBody,
+  TableRow,
+  TableHead,
+  TableCell,
+} from "@/components/ui/table";
+import {
+  Empty,
+  EmptyHeader,
+  EmptyTitle,
+  EmptyDescription,
+} from "@/components/ui/empty";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+  ChartContainer,
+  ChartTooltip,
+  ChartTooltipContent,
+  type ChartConfig,
+} from "@/components/ui/chart";
+import { cn } from "cn";
+import { formatPrice } from "@/lib/utils";
+import type { OrderStatus, PaymentStatus } from "@/generated/prisma/enums";
+import type { DashboardStats } from "@/actions/admin";
+
+interface AdminDashboardProps {
+  stats: DashboardStats;
+}
+
+// ─────────────────────────────────────────────
+// Status maps (same palette as order-card / payment-card)
+// ─────────────────────────────────────────────
+
+const ORDER_STATUS_LABEL: Record<OrderStatus, string> = {
+  AWAITING_PAYMENT: "Awaiting payment",
+  PAID: "Paid",
+  PROCESSING: "Processing",
+  MANUAL_REVIEW: "In review",
+  COMPLETED: "Completed",
+  FAILED: "Failed",
+  CANCELLED: "Cancelled",
+  REFUNDED: "Refunded",
+  PARTIALLY_REFUNDED: "Partially refunded",
+};
+
+const ORDER_STATUS_STYLE: Record<OrderStatus, string> = {
+  AWAITING_PAYMENT:
+    "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400",
+  PAID: "border-blue-500/30 bg-blue-500/10 text-blue-700 dark:text-blue-400",
+  PROCESSING:
+    "border-blue-500/30 bg-blue-500/10 text-blue-700 dark:text-blue-400",
+  MANUAL_REVIEW:
+    "border-orange-500/30 bg-orange-500/10 text-orange-700 dark:text-orange-400",
+  COMPLETED:
+    "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400",
+  FAILED: "border-destructive/30 bg-destructive/10 text-destructive",
+  CANCELLED: "border-border bg-muted text-muted-foreground",
+  REFUNDED:
+    "border-zinc-500/30 bg-zinc-500/10 text-zinc-700 dark:text-zinc-400",
+  PARTIALLY_REFUNDED:
+    "border-orange-500/30 bg-orange-500/10 text-orange-700 dark:text-orange-400",
+};
+
+const PAYMENT_STATUS_LABEL: Record<PaymentStatus, string> = {
+  PENDING: "Pending",
+  VERIFYING: "Verifying",
+  VERIFIED: "Verified",
+  MANUAL_REVIEW: "In review",
+  FAILED: "Failed",
+};
+
+const PAYMENT_STATUS_STYLE: Record<PaymentStatus, string> = {
+  PENDING: "text-muted-foreground",
+  VERIFYING: "text-blue-600 dark:text-blue-400",
+  VERIFIED: "text-emerald-600 dark:text-emerald-400",
+  MANUAL_REVIEW: "text-orange-600 dark:text-orange-400",
+  FAILED: "text-destructive",
+};
+
+// ─────────────────────────────────────────────
+// Motion helper — staggered fade/slide-up, same easing used across
+// order-card / payment-card / big-category-card.
+// ─────────────────────────────────────────────
+
+function fadeUp(index: number) {
+  return {
+    initial: { opacity: 0, y: 8 },
+    animate: { opacity: 1, y: 0 },
+    transition: { duration: 0.25, ease: "easeOut" as const, delay: index * 0.04 },
+  };
+}
+
+const chartConfig = {
+  count: { label: "Orders", color: "var(--chart-1)" },
+} satisfies ChartConfig;
+
+export function AdminDashboard({ stats }: AdminDashboardProps) {
+  const kpis = [
+    {
+      label: "Users",
+      value: stats.counts.totalUsers.toLocaleString(),
+      icon: IconUsers,
+    },
+    {
+      label: "Orders",
+      value: stats.counts.totalOrders.toLocaleString(),
+      icon: IconShoppingCart,
+    },
+    {
+      label: "Verified revenue",
+      value: formatPrice(stats.revenueEtb),
+      icon: IconCoins,
+    },
+    {
+      label: "Active products",
+      value: `${stats.counts.activeProducts}/${stats.counts.totalProducts}`,
+      icon: IconBox,
+    },
+    {
+      label: "Payments in review",
+      value: stats.counts.reviewPayments.toLocaleString(),
+      icon: IconAlertTriangle,
+    },
+  ];
+
+  const chartData = stats.ordersByStatus.map((row) => ({
+    status: ORDER_STATUS_LABEL[row.status],
+    count: row.count,
+  }));
+
+  return (
+    <div className="space-y-4">
+      {/* ── KPI row ── */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+        {kpis.map((kpi, i) => (
+          <motion.div key={kpi.label} {...fadeUp(i)}>
+            <Card size="sm">
+              <CardContent className="flex items-center justify-between gap-2">
+                <div className="min-w-0 space-y-1">
+                  <p className="truncate text-xs text-muted-foreground">
+                    {kpi.label}
+                  </p>
+                  <p className="text-lg font-semibold tabular-nums">
+                    {kpi.value}
+                  </p>
+                </div>
+                <kpi.icon className="size-5 shrink-0 text-muted-foreground" />
+              </CardContent>
+            </Card>
+          </motion.div>
+        ))}
+      </div>
+
+      {/* ── Provider status row ── */}
+      <div className="grid gap-3 sm:grid-cols-2">
+        <motion.div {...fadeUp(kpis.length)}>
+          <Card>
+            <CardHeader className="pb-3">
+              <CardTitle className="flex items-center gap-1.5 text-sm">
+                <IconWallet className="size-4 text-muted-foreground" />
+                shop2topup
+              </CardTitle>
+              <CardDescription>Reseller account</CardDescription>
+            </CardHeader>
+            <CardContent className="pt-0">
+              {stats.shop2topup.ok ? (
+                <dl className="space-y-1.5 text-sm">
+                  <div className="flex items-center justify-between gap-3">
+                    <dt className="text-muted-foreground">Wallet</dt>
+                    <dd className="font-medium tabular-nums">
+                      {stats.shop2topup.data.wallet}
+                    </dd>
+                  </div>
+                  <div className="flex items-center justify-between gap-3">
+                    <dt className="text-muted-foreground">Account</dt>
+                    <dd className="truncate font-medium">
+                      {stats.shop2topup.data.username}
+                    </dd>
+                  </div>
+                  <div className="flex items-center justify-between gap-3">
+                    <dt className="text-muted-foreground">Status</dt>
+                    <dd
+                      className={cn(
+                        "font-medium",
+                        stats.shop2topup.data.enabled
+                          ? "text-emerald-600 dark:text-emerald-400"
+                          : "text-destructive",
+                      )}
+                    >
+                      {stats.shop2topup.data.enabled ? "Enabled" : "Disabled"}
+                      {stats.shop2topup.data.verified ? " · Verified" : ""}
+                    </dd>
+                  </div>
+                </dl>
+              ) : (
+                <Empty>
+                  <EmptyHeader>
+                    <EmptyTitle>Unavailable</EmptyTitle>
+                    <EmptyDescription>
+                      {stats.shop2topup.error}
+                    </EmptyDescription>
+                  </EmptyHeader>
+                </Empty>
+              )}
+            </CardContent>
+          </Card>
+        </motion.div>
+
+        <motion.div {...fadeUp(kpis.length + 1)}>
+          <Card>
+            <CardHeader className="pb-3">
+              <CardTitle className="flex items-center gap-1.5 text-sm">
+                <IconPlugConnected className="size-4 text-muted-foreground" />
+                links.et
+              </CardTitle>
+              <CardDescription>Payment verification</CardDescription>
+            </CardHeader>
+            <CardContent className="pt-0">
+              {stats.linksEt.ok ? (
+                (() => {
+                  const entries = Object.entries(stats.linksEt.data).filter(
+                    ([, value]) =>
+                      ["string", "number", "boolean"].includes(typeof value),
+                  );
+                  return entries.length > 0 ? (
+                    <dl className="space-y-1.5 text-sm">
+                      {entries.map(([key, value]) => (
+                        <div
+                          key={key}
+                          className="flex items-center justify-between gap-3"
+                        >
+                          <dt className="capitalize text-muted-foreground">
+                            {key.replace(/_/g, " ")}
+                          </dt>
+                          <dd className="truncate font-medium tabular-nums">
+                            {String(value)}
+                          </dd>
+                        </div>
+                      ))}
+                    </dl>
+                  ) : (
+                    <p className="text-sm text-muted-foreground">
+                      Connected — no stats reported.
+                    </p>
+                  );
+                })()
+              ) : (
+                <Empty>
+                  <EmptyHeader>
+                    <EmptyTitle>Unavailable</EmptyTitle>
+                    <EmptyDescription>{stats.linksEt.error}</EmptyDescription>
+                  </EmptyHeader>
+                </Empty>
+              )}
+            </CardContent>
+          </Card>
+        </motion.div>
+      </div>
+
+      {/* ── Orders by status chart ── */}
+      <motion.div {...fadeUp(kpis.length + 2)}>
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="text-sm">Orders by status</CardTitle>
+            <CardDescription>All-time breakdown</CardDescription>
+          </CardHeader>
+          <CardContent className="pt-0">
+            {chartData.length > 0 ? (
+              <ChartContainer config={chartConfig} className="aspect-auto h-[200px] w-full">
+                <BarChart data={chartData}>
+                  <CartesianGrid vertical={false} />
+                  <XAxis
+                    dataKey="status"
+                    tickLine={false}
+                    axisLine={false}
+                    tickMargin={8}
+                    fontSize={11}
+                    interval={0}
+                    angle={-20}
+                    textAnchor="end"
+                    height={50}
+                  />
+                  <ChartTooltip content={<ChartTooltipContent />} />
+                  <Bar dataKey="count" fill="var(--color-count)" radius={4} />
+                </BarChart>
+              </ChartContainer>
+            ) : (
+              <Empty>
+                <EmptyHeader>
+                  <EmptyTitle>No orders yet</EmptyTitle>
+                  <EmptyDescription>
+                    Orders will appear here once customers start buying.
+                  </EmptyDescription>
+                </EmptyHeader>
+              </Empty>
+            )}
+          </CardContent>
+        </Card>
+      </motion.div>
+
+      {/* ── Recent orders + payments needing review ── */}
+      <div className="grid gap-3 lg:grid-cols-2">
+        <motion.div {...fadeUp(kpis.length + 3)}>
+          <Card>
+            <CardHeader className="pb-3">
+              <CardTitle className="text-sm">Recent orders</CardTitle>
+              <CardDescription>Latest across all users</CardDescription>
+            </CardHeader>
+            <CardContent className="pt-0">
+              {stats.recentOrders.length > 0 ? (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Order</TableHead>
+                      <TableHead>Customer</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead className="text-right">Amount</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {stats.recentOrders.map((order) => (
+                      <TableRow key={order.id}>
+                        <TableCell className="font-mono text-xs">
+                          #{order.reference.slice(-8).toUpperCase()}
+                        </TableCell>
+                        <TableCell className="max-w-28 truncate">
+                          {order.user.name ||
+                            order.user.username ||
+                            order.user.telegramId}
+                        </TableCell>
+                        <TableCell>
+                          <span
+                            className={cn(
+                              "inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium",
+                              ORDER_STATUS_STYLE[order.status],
+                            )}
+                          >
+                            {ORDER_STATUS_LABEL[order.status]}
+                          </span>
+                        </TableCell>
+                        <TableCell className="text-right tabular-nums">
+                          {formatPrice(order.totalAmountEtb)}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              ) : (
+                <Empty>
+                  <EmptyHeader>
+                    <EmptyTitle>No orders yet</EmptyTitle>
+                    <EmptyDescription>
+                      New orders will show up here.
+                    </EmptyDescription>
+                  </EmptyHeader>
+                </Empty>
+              )}
+            </CardContent>
+          </Card>
+        </motion.div>
+
+        <motion.div {...fadeUp(kpis.length + 4)}>
+          <Card>
+            <CardHeader className="pb-3">
+              <CardTitle className="text-sm">Payments needing review</CardTitle>
+              <CardDescription>Pending, verifying, or flagged</CardDescription>
+            </CardHeader>
+            <CardContent className="pt-0">
+              {stats.recentPayments.length > 0 ? (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Order</TableHead>
+                      <TableHead>Customer</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead className="text-right">Amount</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {stats.recentPayments.map((payment) => (
+                      <TableRow key={payment.id}>
+                        <TableCell className="font-mono text-xs">
+                          #{payment.order.reference.slice(-8).toUpperCase()}
+                        </TableCell>
+                        <TableCell className="max-w-28 truncate">
+                          {payment.order.user.name ||
+                            payment.order.user.username ||
+                            "—"}
+                        </TableCell>
+                        <TableCell>
+                          <span
+                            className={cn(
+                              "text-xs font-medium",
+                              PAYMENT_STATUS_STYLE[payment.status],
+                            )}
+                          >
+                            {PAYMENT_STATUS_LABEL[payment.status]}
+                          </span>
+                        </TableCell>
+                        <TableCell className="text-right tabular-nums">
+                          {formatPrice(payment.amountEtb)}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              ) : (
+                <Empty>
+                  <EmptyHeader>
+                    <EmptyTitle>All caught up</EmptyTitle>
+                    <EmptyDescription>
+                      No payments are waiting for review.
+                    </EmptyDescription>
+                  </EmptyHeader>
+                </Empty>
+              )}
+            </CardContent>
+          </Card>
+        </motion.div>
+      </div>
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────
+// Skeleton — shown in the page's <Suspense> fallback
+// ─────────────────────────────────────────────
+
+export function AdminDashboardSkeleton() {
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+        {Array.from({ length: 5 }).map((_, i) => (
+          <div key={i} className="rounded-xl border p-4">
+            <Skeleton className="h-3 w-16" />
+            <Skeleton className="mt-2 h-5 w-12" />
+          </div>
+        ))}
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        {Array.from({ length: 2 }).map((_, i) => (
+          <div key={i} className="rounded-xl border p-4 space-y-3">
+            <Skeleton className="h-4 w-28" />
+            <Skeleton className="h-3 w-full" />
+            <Skeleton className="h-3 w-2/3" />
+          </div>
+        ))}
+      </div>
+      <div className="rounded-xl border p-4 space-y-3">
+        <Skeleton className="h-4 w-32" />
+        <Skeleton className="h-[200px] w-full" />
+      </div>
+      <div className="grid gap-3 lg:grid-cols-2">
+        {Array.from({ length: 2 }).map((_, i) => (
+          <div key={i} className="rounded-xl border p-4 space-y-2">
+            <Skeleton className="h-4 w-32" />
+            {Array.from({ length: 3 }).map((__, j) => (
+              <Skeleton key={j} className="h-6 w-full" />
+            ))}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
