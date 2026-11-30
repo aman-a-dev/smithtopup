@@ -10,8 +10,12 @@ import {
   IconCreditCard,
   IconUsers,
   IconShoppingBag,
+  IconSitemap,
   IconArrowBackUp,
 } from "@tabler/icons-react"
+
+
+
 import { cn } from "cn"
 
 import {
@@ -36,6 +40,7 @@ const adminNavItems: AdminNavItem[] = [
   { href: "/admin/orders", label: "Orders", icon: IconClipboardList },
   { href: "/admin/payments", label: "Payments", icon: IconCreditCard },
   { href: "/admin/users", label: "Users", icon: IconUsers },
+  { href: "/admin/catalog", label: "Catalog", icon: IconSitemap },
   { href: "/admin/products", label: "Products", icon: IconShoppingBag },
 ]
 

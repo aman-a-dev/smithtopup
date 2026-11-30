@@ -715,10 +715,11 @@ export async function rejectPaymentManually(
 const updateBigCategorySchema = z.object({
   id: z.string().min(1),
   isActive: z.boolean().optional(),
-  icon: z.string().max(8).optional(), // emoji only
+  icon: z.string().max(8).optional(), // emoji only; "" clears
+  sortOrder: z.number().int().optional(),
 });
 
-/** Toggle a big-category's isActive flag and/or set its icon (emoji only). */
+/** Update a big-category's isActive flag, icon (emoji only), and/or sortOrder. */
 export async function updateBigCategory(
   input: z.infer<typeof updateBigCategorySchema>,
 ) {
@@ -729,13 +730,20 @@ export async function updateBigCategory(
     return { ok: false as const, error: "Invalid big-category update." };
   }
 
-  const { id, ...data } = parsed.data;
+  const { id, icon, ...rest } = parsed.data;
+
+  const data: Prisma.BigCategoryUpdateInput = {};
+  if (rest.isActive !== undefined) data.isActive = rest.isActive;
+  if (rest.sortOrder !== undefined) data.sortOrder = rest.sortOrder;
+  if (icon !== undefined) data.icon = icon.trim() === "" ? null : icon.trim();
+
   if (Object.keys(data).length === 0) {
     return { ok: false as const, error: "Nothing to update." };
   }
 
   const updated = await prisma.bigCategory.update({ where: { id }, data });
   revalidatePath("/admin");
+  revalidatePath("/admin/catalog");
 
   return { ok: true as const, bigCategory: serializeDecimals(updated) };
 }
@@ -744,10 +752,10 @@ const updateCategorySchema = z.object({
   id: z.string().min(1),
   isActive: z.boolean().optional(),
   sortOrder: z.number().int().optional(),
-  icon: z.string().max(8).optional(), // emoji only
+  icon: z.string().max(8).optional(), // emoji only; "" clears
 });
 
-/** Toggle a category's isActive flag, sortOrder, and/or icon (emoji only). */
+/** Update a category's isActive flag, sortOrder, and/or icon (emoji only). */
 export async function updateCategory(
   input: z.infer<typeof updateCategorySchema>,
 ) {
@@ -758,13 +766,20 @@ export async function updateCategory(
     return { ok: false as const, error: "Invalid category update." };
   }
 
-  const { id, ...data } = parsed.data;
+  const { id, icon, ...rest } = parsed.data;
+
+  const data: Prisma.CategoryUpdateInput = {};
+  if (rest.isActive !== undefined) data.isActive = rest.isActive;
+  if (rest.sortOrder !== undefined) data.sortOrder = rest.sortOrder;
+  if (icon !== undefined) data.icon = icon.trim() === "" ? null : icon.trim();
+
   if (Object.keys(data).length === 0) {
     return { ok: false as const, error: "Nothing to update." };
   }
 
   const updated = await prisma.category.update({ where: { id }, data });
   revalidatePath("/admin");
+  revalidatePath("/admin/catalog");
 
   return { ok: true as const, category: serializeDecimals(updated) };
 }
@@ -1074,4 +1089,111 @@ export async function getCatalogFilterOptions(): Promise<{
   ]);
 
   return { bigCategories, categories };
+}
+
+
+// ─────────────────────────────────────────────
+// Catalog tree (Big Category → Category → Product)
+// ─────────────────────────────────────────────
+
+export type AdminBigCategory = {
+  id: string;
+  providerId: number | null;
+  name: string;
+  description: string | null;
+  imageUrl: string | null;
+  icon: string | null;
+  isActive: boolean;
+  sortOrder: number;
+  lastSyncedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  _count: { categories: number };
+  /** Sum of products across all child categories. */
+  productCount: number;
+};
+
+export type AdminCategory = {
+  id: string;
+  providerId: number | null;
+  bigCategoryId: string;
+  name: string;
+  description: string | null;
+  imageUrl: string | null;
+  icon: string | null;
+  isActive: boolean;
+  sortOrder: number;
+  lastSyncedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  _count: { products: number };
+};
+
+export interface CatalogTreeData {
+  bigCategories: AdminBigCategory[];
+  categories: AdminCategory[];
+  products: AdminProduct[];
+}
+
+/**
+ * Everything the /admin/catalog tree needs, fetched in one round-trip.
+ * Products include full `AdminProduct` shape so the existing
+ * `ProductEditDialog` can be reused directly from the tree.
+ */
+export async function getCatalogTree(): Promise<CatalogTreeData> {
+  await requireAdminSession();
+
+  const [bigCategoriesRaw, categoriesRaw, productsRaw] = await Promise.all([
+    prisma.bigCategory.findMany({
+      orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+      include: { _count: { select: { categories: true } } },
+    }),
+    prisma.category.findMany({
+      orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+      include: { _count: { select: { products: true } } },
+    }),
+    prisma.product.findMany({
+      orderBy: [
+        { categoryId: "asc" },
+        { sortOrder: "asc" },
+        { createdAt: "desc" },
+      ],
+      include: {
+        category: { include: { bigCategory: true } },
+        _count: {
+          select: {
+            orderItems: true,
+            favourites: true,
+            priceHistory: true,
+          },
+        },
+      },
+    }),
+  ]);
+
+  // Aggregate product counts per big-category
+  const productCountByBC = new Map<string, number>();
+  for (const cat of categoriesRaw) {
+    productCountByBC.set(
+      cat.bigCategoryId,
+      (productCountByBC.get(cat.bigCategoryId) ?? 0) + cat._count.products,
+    );
+  }
+
+  const bigCategories = (
+    serializeDecimals(bigCategoriesRaw) as unknown as Array<
+      Omit<AdminBigCategory, "productCount">
+    >
+  ).map((bc) => ({
+    ...bc,
+    productCount: productCountByBC.get(bc.id) ?? 0,
+  }));
+
+  return {
+    bigCategories,
+    categories: serializeDecimals(
+      categoriesRaw,
+    ) as unknown as AdminCategory[],
+    products: serializeDecimals(productsRaw) as unknown as AdminProduct[],
+  };
 }

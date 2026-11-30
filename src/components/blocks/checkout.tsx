@@ -64,8 +64,16 @@ export function Checkout({ product, verified, onSuccess }: CheckoutProps) {
       });
 
       if (!result.ok) {
+        const isPendingResult = result.code === "PENDING";
+
         setError(result.error);
-        toast.add({ type: "error", title: "Couldn't place order", description: result.error });
+        toast.add({
+          type: isPendingResult ? "warning" : "error",
+          title: isPendingResult
+            ? "Still verifying"
+            : "Couldn't place order",
+          description: result.error,
+        });
         return;
       }
 
@@ -97,7 +105,9 @@ export function Checkout({ product, verified, onSuccess }: CheckoutProps) {
       {/* ── Payment instructions ── */}
       <div className="space-y-2">
         <p className="text-xs text-muted-foreground">Transfer exactly</p>
-        <p className="text-2xl font-semibold tabular-nums">{formatPrice(total)}</p>
+        <p className="text-2xl font-semibold tabular-nums">
+          {formatPrice(total)}
+        </p>
       </div>
 
       <div className="space-y-1.5">
@@ -137,13 +147,14 @@ export function Checkout({ product, verified, onSuccess }: CheckoutProps) {
           Paste receipt URL or reference
         </label>
         <Input
-          placeholder="https://… or Telebirr reference number"
+          placeholder="https://transactioninfo.ethiotelecom.et/receipt/… or DJ89JLJOR9"
           value={receiptInput}
           onChange={(e) => setReceiptInput(e.target.value)}
           disabled={isPending}
         />
         <p className="text-[11px] text-muted-foreground">
-          We'll verify the receipt automatically.
+          Paste the Telebirr receipt URL from your SMS, or just the
+          transaction number (8–14 letters/digits).
         </p>
       </div>
 
@@ -208,15 +219,11 @@ export function CheckoutSuccess({
         </p>
       ) : (
         <p className="text-xs text-muted-foreground">
-          You'll receive a notification when it's delivered.
+          You&apos;ll receive a notification when it&apos;s delivered.
         </p>
       )}
       <div className="flex flex-col gap-2">
-        <Link
-          href="/orders"
-          onClick={onClose}
-          className={buttonVariants()}
-        >
+        <Link href="/orders" onClick={onClose} className={buttonVariants()}>
           View orders
         </Link>
         <Button type="button" variant="outline" onClick={onClose}>

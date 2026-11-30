@@ -5,7 +5,14 @@ import { getUser } from "@/lib/auth/get-user";
 import { serializeDecimals } from "@/lib/utils";
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
-import { verifyReceipt, LinksEtError, type Receipt } from "@/lib/payment";
+import { createHash } from "node:crypto";
+import {
+  verifyReceipt,
+  getVerificationStatus,
+  LinksEtError,
+  type Receipt,
+  type VerifySuccess,
+} from "@/lib/payment";
 import { validatePlayer, createOrder as createShopOrder } from "@/lib/shop2topup";
 
 // ─────────────────────────────────────────────
@@ -366,7 +373,7 @@ function mapShopError(err: unknown): string {
       return "Some required fields are missing or invalid. Please check your inputs.";
     default:
       if (details?.message) {
-        return details.message; // Expose API validation message if available
+        return details.message;
       }
       return "Couldn't verify player. Please check your details and try again.";
   }
@@ -435,12 +442,21 @@ export async function placeOrderWithVerifiedPayment(
     };
   }
 
+  // Stable idempotency key so a retry with the same receipt replays the
+  // same links.et request (same requestId → no wasted quota).
+  const idempotencyKey = `receipt-${createHash("sha256")
+    .update(
+      normalised.kind === "url" ? normalised.url : normalised.reference,
+    )
+    .digest("hex")
+    .slice(0, 32)}`;
+
   let verifyResult: Awaited<ReturnType<typeof verifyReceipt>>;
   try {
     verifyResult = await verifyReceipt(
       normalised.kind === "url"
-        ? { url: normalised.url, waitMs: 20_000 }
-        : { reference: normalised.reference, waitMs: 20_000 },
+        ? { url: normalised.url, waitMs: 20_000, idempotencyKey }
+        : { reference: normalised.reference, waitMs: 20_000, idempotencyKey },
     );
   } catch (err) {
     if (err instanceof LinksEtError) {
@@ -449,12 +465,33 @@ export async function placeOrderWithVerifiedPayment(
     return { ok: false, error: "Couldn't verify receipt. Try again." };
   }
 
+  // ── 202: keep polling inline before giving up ──
   if ("processingStatus" in verifyResult) {
-    return {
-      ok: false,
-      code: "PENDING",
-      error: "Verification is still running. Try again in a moment.",
-    };
+    try {
+      const polled = await pollVerification(verifyResult.requestId, 25_000);
+      if (!polled) {
+        return {
+          ok: false,
+          code: "PENDING",
+          error:
+            "Your receipt is still being verified by the bank. This usually " +
+            "takes under a minute — please wait a moment and try again with " +
+            "the same receipt (nothing has been charged yet).",
+        };
+      }
+      verifyResult = polled;
+    } catch (err) {
+      if (err instanceof LinksEtError) {
+        return { ok: false, error: mapLinksError(err), code: err.code };
+      }
+      return {
+        ok: false,
+        code: "PENDING",
+        error:
+          "Verification is taking longer than expected. Please try again in " +
+          "a minute with the same receipt.",
+      };
+    }
   }
 
   // ── Extract amount + reference ──
@@ -487,7 +524,9 @@ export async function placeOrderWithVerifiedPayment(
       ["player_id", "uid", "id"].includes(k.toLowerCase()),
     ) ?? Object.keys(requirements)[0];
 
-  const playerIdVal = primaryIdKey ? String(requirements[primaryIdKey]).trim() : null;
+  const playerIdVal = primaryIdKey
+    ? String(requirements[primaryIdKey]).trim()
+    : null;
   const serverIdVal =
     requirements.server ??
     requirements.zone_id ??
@@ -544,7 +583,6 @@ export async function placeOrderWithVerifiedPayment(
       itemId: created.items[0]!.id,
     };
   } catch (err) {
-    // Unique constraint on receiptReference — Prisma P2002
     const code = (err as { code?: string })?.code;
     const msg = err instanceof Error ? err.message : "";
     if (
@@ -559,7 +597,6 @@ export async function placeOrderWithVerifiedPayment(
 
   // ── Create provider order (outside transaction — idempotent by providerOrderId) ──
   try {
-    // Note: /orders/create accepts requirements as a flat object
     const providerResponse = await createShopOrder({
       order_id: providerOrderId,
       sub_category_id: product.providerItemId,
@@ -682,6 +719,50 @@ function normaliseReceiptInput(raw: string): NormalisedReceipt | null {
   return null;
 }
 
+/**
+ * After a 202, poll `GET /api/verify/{requestId}` until it resolves or the
+ * budget runs out. Returns the resolved receipt on success, `null` on timeout.
+ *
+ * Hard errors (invalid requestId, revoked key) are re-thrown so the caller
+ * can map them the same way it maps errors from `verifyReceipt`.
+ */
+async function pollVerification(
+  requestId: string,
+  budgetMs: number,
+): Promise<VerifySuccess | null> {
+  const interval = 3_000;
+  const deadline = Date.now() + budgetMs;
+
+  while (Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, interval));
+
+    try {
+      const raw = (await getVerificationStatus(requestId)) as unknown as Record<
+        string,
+        unknown
+      >;
+
+      // Resolved: same success envelope shape as the POST response
+      if (raw.ok === true && raw.receipt) {
+        return raw as unknown as VerifySuccess;
+      }
+
+      // Still queued at links.et — keep polling
+      if (raw.processingStatus === "queued") continue;
+
+      // Unknown shape — keep polling until the deadline
+    } catch (err) {
+      if (err instanceof LinksEtError && !err.retryable) {
+        // Hard error (invalid requestId, revoked key, etc.)
+        throw err;
+      }
+      // Network blip or retryable links.et hiccup — keep polling
+    }
+  }
+
+  return null;
+}
+
 function mapLinksError(err: LinksEtError): string {
   switch (err.code) {
     case "invalid_key":
@@ -701,8 +782,6 @@ function mapLinksError(err: LinksEtError): string {
         return "Couldn't fetch the receipt. Check the URL or reference and try again.";
       }
       if (err.httpStatus === 502) {
-        // Bank answered but the body lacked enough to validate
-        // (e.g. Telebirr missing receiptNo / payerName / transactionStatus).
         return "The receipt was found but couldn't be validated. Double-check the transaction number and try again.";
       }
       return "Couldn't verify receipt. Please try again.";
@@ -746,7 +825,6 @@ function extractReceipt(
 
   let amount = NaN;
   for (const key of amountCandidates) {
-    // Support dotted paths like `transaction.amount`
     const v = key.includes(".")
       ? key.split(".").reduce<unknown>(
         (acc, part) =>
