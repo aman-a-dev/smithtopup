@@ -380,7 +380,9 @@ const placeOrderSchema = z.object({
   productId: z.string().min(1),
   quantity: z.number().int().min(1).max(99),
   requirements: z.record(z.string(), z.string().min(1)),
-  receiptInput: z.string().min(5, "Please paste a receipt URL or reference."),
+  receiptInput: z
+    .string()
+    .min(1, "Paste your Telebirr receipt URL or transaction number."),
   playerName: z.string().optional(),
   playerRegion: z.string().optional(),
 });
@@ -421,14 +423,24 @@ export async function placeOrderWithVerifiedPayment(
   const totalAmount = product.sellPriceEtb.mul(quantity);
   const totalNum = Number(totalAmount);
 
-  // ── Verify receipt via links.et ──
+  // ── Verify receipt via links.et (Telebirr only) ──
+  const normalised = normaliseReceiptInput(receiptInput);
+  if (!normalised) {
+    return {
+      ok: false,
+      error:
+        "That doesn't look like a Telebirr receipt. Paste the receipt URL " +
+        "(https://transactioninfo.ethiotelecom.et/receipt/…) or the " +
+        "transaction number (8–14 letters/digits).",
+    };
+  }
+
   let verifyResult: Awaited<ReturnType<typeof verifyReceipt>>;
   try {
-    const isUrl = /^https?:\/\//i.test(receiptInput.trim());
     verifyResult = await verifyReceipt(
-      isUrl
-        ? { url: receiptInput.trim(), waitMs: 20_000 }
-        : { reference: receiptInput.trim(), waitMs: 20_000 },
+      normalised.kind === "url"
+        ? { url: normalised.url, waitMs: 20_000 }
+        : { reference: normalised.reference, waitMs: 20_000 },
     );
   } catch (err) {
     if (err instanceof LinksEtError) {
@@ -532,9 +544,14 @@ export async function placeOrderWithVerifiedPayment(
       itemId: created.items[0]!.id,
     };
   } catch (err) {
-    // Unique constraint on receiptReference
+    // Unique constraint on receiptReference — Prisma P2002
+    const code = (err as { code?: string })?.code;
     const msg = err instanceof Error ? err.message : "";
-    if (msg.includes("receiptReference") || msg.includes("Unique")) {
+    if (
+      code === "P2002" ||
+      msg.includes("receiptReference") ||
+      msg.includes("Unique")
+    ) {
       return { ok: false, error: "This receipt has already been used." };
     }
     return { ok: false, error: "Couldn't create order. Please try again." };
@@ -600,6 +617,71 @@ export async function placeOrderWithVerifiedPayment(
 // Helpers
 // ─────────────────────────────────────────────
 
+const TELEBIRR_HOST = "transactioninfo.ethiotelecom.et";
+
+/** Telebirr references: 8–14 letters/digits, no suffix. */
+const TELEBIRR_REF_RE = /^[A-Z0-9]{8,14}$/i;
+
+/** Path segment after `/receipt/` in a Telebirr URL. */
+const TELEBIRR_URL_RE =
+  /^https?:\/\/transactioninfo\.ethiotelecom\.et\/receipt\/([A-Z0-9]{8,14})\/?$/i;
+
+type NormalisedReceipt =
+  | { kind: "url"; url: string }
+  | { kind: "reference"; reference: string };
+
+/**
+ * Accepts exactly the two shapes Telebirr users will paste:
+ *
+ *  1. Full URL   → https://transactioninfo.ethiotelecom.et/receipt/DJ89JLJOR9
+ *  2. Bare ref   → DJ89JLJOR9
+ *
+ * Also tolerates:
+ *  - URLs without the `https://` prefix (common when copying from SMS)
+ *  - Surrounding whitespace
+ *  - Trailing slashes on the URL
+ *
+ * Returns `null` for anything else — including non-Telebirr URLs — so the
+ * caller can surface a clear message *before* burning a links.et call.
+ */
+function normaliseReceiptInput(raw: string): NormalisedReceipt | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+
+  // Already a URL with protocol — must be a Telebirr receipt URL.
+  if (/^https?:\/\//i.test(trimmed)) {
+    const match = trimmed.match(TELEBIRR_URL_RE);
+    if (match) {
+      return {
+        kind: "url",
+        url: `https://${TELEBIRR_HOST}/receipt/${match[1].toUpperCase()}`,
+      };
+    }
+    return null;
+  }
+
+  // URL without protocol: `transactioninfo.ethiotelecom.et/receipt/ABC12345`
+  const noProto = trimmed.replace(/^\/+/, "");
+  if (noProto.toLowerCase().startsWith(`${TELEBIRR_HOST}/`)) {
+    const withProto = `https://${noProto}`;
+    const match = withProto.match(TELEBIRR_URL_RE);
+    if (match) {
+      return {
+        kind: "url",
+        url: `https://${TELEBIRR_HOST}/receipt/${match[1].toUpperCase()}`,
+      };
+    }
+    return null;
+  }
+
+  // Bare Telebirr reference
+  if (TELEBIRR_REF_RE.test(trimmed)) {
+    return { kind: "reference", reference: trimmed.toUpperCase() };
+  }
+
+  return null;
+}
+
 function mapLinksError(err: LinksEtError): string {
   switch (err.code) {
     case "invalid_key":
@@ -616,7 +698,12 @@ function mapLinksError(err: LinksEtError): string {
       return "Too many requests. Please wait a moment and retry.";
     default:
       if (err.httpStatus === 400) {
-        return "Couldn't fetch the receipt. Check the URL and try again.";
+        return "Couldn't fetch the receipt. Check the URL or reference and try again.";
+      }
+      if (err.httpStatus === 502) {
+        // Bank answered but the body lacked enough to validate
+        // (e.g. Telebirr missing receiptNo / payerName / transactionStatus).
+        return "The receipt was found but couldn't be validated. Double-check the transaction number and try again.";
       }
       return "Couldn't verify receipt. Please try again.";
   }
@@ -624,39 +711,68 @@ function mapLinksError(err: LinksEtError): string {
 
 /**
  * Extracts a numeric ETB amount and a stable reference string from a
- * links.et `Receipt` payload. Field names vary per provider (telebirr,
- * CBE, Awash, Dashen, BOA, Siinqee), so we try the most common ones.
+ * links.et `Receipt` payload.
+ *
+ * Telebirr's HTML scraper returns camelCase (`receiptNo`, `totalAmount`,
+ * `transactionNumber`); JSON sources use snake_case. Nested shapes like
+ * `transaction.total` are also supported. References are uppercased so
+ * duplicate detection is case-insensitive across the two input styles
+ * (URL vs. bare reference).
  */
 function extractReceipt(
   receipt: Receipt,
 ): { amount: number; reference: string } | null {
   const r = receipt as Record<string, unknown>;
 
+  // ── amount ──────────────────────────────────────────────────────────
   const amountCandidates = [
+    // snake_case
     "amount",
     "total_amount",
     "transaction_amount",
     "transferred_amount",
     "paid_amount",
     "value",
+    // camelCase (telebirr-html, some CBE JSON)
+    "totalAmount",
+    "transactionAmount",
+    "transferredAmount",
+    "paidAmount",
+    "receiptAmount",
+    // nested shapes
+    "transaction.total",
+    "transaction.amount",
   ];
+
   let amount = NaN;
   for (const key of amountCandidates) {
-    const v = r[key];
-    if (typeof v === "number" && !Number.isNaN(v)) {
+    // Support dotted paths like `transaction.amount`
+    const v = key.includes(".")
+      ? key.split(".").reduce<unknown>(
+        (acc, part) =>
+          acc && typeof acc === "object"
+            ? (acc as Record<string, unknown>)[part]
+            : undefined,
+        r,
+      )
+      : r[key];
+
+    if (typeof v === "number" && Number.isFinite(v) && v > 0) {
       amount = v;
       break;
     }
     if (typeof v === "string") {
       const n = Number(v.replace(/[^0-9.]/g, ""));
-      if (!Number.isNaN(n) && n > 0) {
+      if (Number.isFinite(n) && n > 0) {
         amount = n;
         break;
       }
     }
   }
 
+  // ── reference ───────────────────────────────────────────────────────
   const referenceCandidates = [
+    // snake_case
     "transaction_reference",
     "transaction_id",
     "transaction_number",
@@ -668,12 +784,23 @@ function extractReceipt(
     "txn_id",
     "txn_ref",
     "id",
+    // camelCase (telebirr-html)
+    "transactionReference",
+    "transactionId",
+    "transactionNumber",
+    "referenceNo",
+    "referenceNumber",
+    "receiptNo",
+    "receiptNumber",
+    "txnId",
+    "txnRef",
   ];
+
   let reference = "";
   for (const key of referenceCandidates) {
     const v = r[key];
     if (typeof v === "string" && v.trim().length >= 4) {
-      reference = v.trim();
+      reference = v.trim().toUpperCase();
       break;
     }
   }
