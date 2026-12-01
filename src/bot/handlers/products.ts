@@ -4,23 +4,17 @@ import prisma from "@/lib/prisma";
 import type { BotContext } from "../context";
 import { productsKeyboard, navRow } from "../keyboards";
 import { resetFlow, setFlow } from "../session";
+import { safeEditOrSend } from "../helpers/render";
+import { publicUrl } from "../assets";
 
 const PER_PAGE = 7;
-
-// ─────────────────────────────────────────────
-// Level 1 — BigCategories
-// ─────────────────────────────────────────────
 
 export async function showProducts(
   ctx: BotContext,
   opts: { bigCategoryId?: string; categoryId?: string; page?: number } = {},
 ): Promise<void> {
-  if (opts.categoryId) {
-    return showCategoryProducts(ctx, opts.categoryId, opts.page ?? 1);
-  }
-  if (opts.bigCategoryId) {
-    return showBigCategory(ctx, opts.bigCategoryId);
-  }
+  if (opts.categoryId) return showCategoryProducts(ctx, opts.categoryId, opts.page ?? 1);
+  if (opts.bigCategoryId) return showBigCategory(ctx, opts.bigCategoryId);
 
   resetFlow(ctx);
   setFlow(ctx, { step: "browsing-big-categories" });
@@ -29,33 +23,23 @@ export async function showProducts(
     where: { isActive: true },
     orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
     include: {
-      _count: {
-        select: { categories: { where: { isActive: true } } },
-      },
+      _count: { select: { categories: { where: { isActive: true } } } },
       categories: {
         where: { isActive: true },
         select: {
-          _count: {
-            select: {
-              products: { where: { isActive: true, inStock: true } },
-            },
-          },
+          _count: { select: { products: { where: { isActive: true, inStock: true } } } },
         },
       },
     },
   });
 
   if (!bigCategories.length) {
-    await ctx.reply(
-      "🛍 <b>Shop all products</b>\n\nNo categories available right now. Check back soon.",
-      { parse_mode: "HTML", reply_markup: navRow() },
-    );
+    await safeEditOrSend(ctx, "🛍 <b>Shop all products</b>\n\nNo categories available right now.", navRow());
     return;
   }
 
   const totalProducts = bigCategories.reduce(
-    (sum, bc) =>
-      sum + bc.categories.reduce((s, c) => s + c._count.products, 0),
+    (sum, bc) => sum + bc.categories.reduce((s, c) => s + c._count.products, 0),
     0,
   );
 
@@ -65,10 +49,7 @@ export async function showProducts(
     "📂 Choose a big category:",
     "",
     ...bigCategories.map((bc) => {
-      const count = bc.categories.reduce(
-        (s, c) => s + c._count.products,
-        0,
-      );
+      const count = bc.categories.reduce((s, c) => s + c._count.products, 0);
       return `${bc.icon ?? "📦"} <b>${bc.name}</b> — ${count} products`;
     }),
     "",
@@ -77,22 +58,14 @@ export async function showProducts(
 
   const kb = new InlineKeyboard();
   for (const bc of bigCategories) {
-    const count = bc.categories.reduce(
-      (s, c) => s + c._count.products,
-      0,
-    );
+    const count = bc.categories.reduce((s, c) => s + c._count.products, 0);
     kb.text(`${bc.icon ?? "📦"} ${bc.name} (${count})`, `bc:${bc.id}`).row();
   }
   kb.text("🏠 Home", "nav:home");
 
-  await ctx.reply(lines.join("\n"), {
-    parse_mode: "HTML",
-    reply_markup: kb,
-  });
+  const photoUrl = publicUrl("hero.png") ?? undefined;
+  await safeEditOrSend(ctx, lines.join("\n"), kb, photoUrl);
 }
-// ─────────────────────────────────────────────
-// Level 2 — Categories in a BigCategory
-// ─────────────────────────────────────────────
 
 export async function showBigCategory(
   ctx: BotContext,
@@ -105,18 +78,14 @@ export async function showBigCategory(
         where: { isActive: true },
         orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
         include: {
-          _count: {
-            select: {
-              products: { where: { isActive: true, inStock: true } },
-            },
-          },
+          _count: { select: { products: { where: { isActive: true, inStock: true } } } },
         },
       },
     },
   });
 
   if (!bc) {
-    await ctx.reply("⚠️ Big category not found or unavailable.");
+    await safeEditOrSend(ctx, "⚠️ Big category not found or unavailable.", navRow());
     return showProducts(ctx);
   }
 
@@ -127,43 +96,31 @@ export async function showBigCategory(
   });
 
   if (!bc.categories.length) {
-    await ctx.reply(
-      `<b>${bc.icon ?? "📦"} ${bc.name}</b>\n\nNo categories available right now.`,
-      { parse_mode: "HTML", reply_markup: navRow() },
-    );
+    await safeEditOrSend(ctx, `<b>${bc.icon ?? "📦"} ${bc.name}</b>\n\nNo categories available right now.`, navRow());
     return;
   }
 
   const kb = new InlineKeyboard();
   for (const cat of bc.categories) {
     const icon = cat.icon ?? "🎮";
-    kb.text(
-      `${icon} ${cat.name} (${cat._count.products})`,
-      `cat:${cat.id}`,
-    ).row();
+    kb.text(`${icon} ${cat.name} (${cat._count.products})`, `cat:${cat.id}`).row();
   }
-  kb.text("◀ Back", "nav:back")
-    .text("✖ Cancel", "nav:cancel")
-    .text("🏠 Home", "nav:home");
+  kb.text("◀ Back", "nav:back").text("✖ Cancel", "nav:cancel").text("🏠 Home", "nav:home");
 
   const lines = [
     `<b>${bc.icon ?? "📦"} ${bc.name}</b>`,
     bc.description ?? null,
     "",
     "📂 Choose a category:",
-  ]
-    .filter((x): x is string => x !== null && x !== undefined)
-    .join("\n");
+  ].filter((x): x is string => x !== null && x !== undefined).join("\n");
 
-  await ctx.reply(lines, {
-    parse_mode: "HTML",
-    reply_markup: kb,
-  });
+  // Big Category image
+  const photoUrl = bc.imageUrl
+    ? `https://shop2topup.com/api/public/img/${bc.imageUrl}?w=800&q=80`
+    : undefined;
+
+  await safeEditOrSend(ctx, lines, kb, photoUrl);
 }
-
-// ─────────────────────────────────────────────
-// Level 3 — Products in a Category (paginated)
-// ─────────────────────────────────────────────
 
 export async function showCategoryProducts(
   ctx: BotContext,
@@ -173,7 +130,7 @@ export async function showCategoryProducts(
   const category = await prisma.category.findFirst({
     where: { id: categoryId, isActive: true },
     include: {
-      bigCategory: { select: { id: true, name: true, icon: true } },
+      bigCategory: { select: { id: true, name: true, icon: true, imageUrl: true } },
       products: {
         where: { isActive: true, inStock: true },
         orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
@@ -182,7 +139,7 @@ export async function showCategoryProducts(
   });
 
   if (!category) {
-    await ctx.reply("⚠️ Category not found or unavailable.");
+    await safeEditOrSend(ctx, "⚠️ Category not found or unavailable.", navRow());
     return showProducts(ctx);
   }
 
@@ -201,19 +158,12 @@ export async function showCategoryProducts(
   });
 
   if (!all.length) {
-    await ctx.reply(
-      `<b>${category.icon ?? "🎮"} ${category.name}</b>\n\nNo products available right now.`,
-      { parse_mode: "HTML", reply_markup: navRow() },
-    );
+    await safeEditOrSend(ctx, `<b>${category.icon ?? "🎮"} ${category.name}</b>\n\nNo products available right now.`, navRow());
     return;
   }
 
   const kb = productsKeyboard(
-    slice.map((p) => ({
-      id: p.id,
-      name: p.name,
-      priceEtb: Number(p.sellPriceEtb),
-    })),
+    slice.map((p) => ({ id: p.id, name: p.name, priceEtb: Number(p.sellPriceEtb) })),
     categoryId,
     current,
     totalPages,
@@ -228,15 +178,15 @@ export async function showCategoryProducts(
     "Tap a product to buy it:",
   ].join("\n");
 
-  await ctx.reply(lines, {
-    parse_mode: "HTML",
-    reply_markup: kb,
-  });
-}
+  // Category image, fallback to Big Category image
+  const photoUrl = category.imageUrl
+    ? `https://shop2topup.com/api/public/img/${category.imageUrl}?w=800&q=80`
+    : category.bigCategory.imageUrl
+      ? `https://shop2topup.com/api/public/img/${category.bigCategory.imageUrl}?w=800&q=80`
+      : undefined;
 
-// ─────────────────────────────────────────────
-// Registration
-// ─────────────────────────────────────────────
+  await safeEditOrSend(ctx, lines, kb, photoUrl);
+}
 
 async function handleProductSelect(ctx: BotContext, productId: string) {
   const productPage = ctx.session.flow?.productPage ?? 1;
@@ -245,25 +195,21 @@ async function handleProductSelect(ctx: BotContext, productId: string) {
 }
 
 export function registerProducts(bot: Bot<BotContext>) {
-  // BigCategory → Categories  (level 1 → 2)
   bot.callbackQuery(/^bc:(.+)$/, async (ctx) => {
     await ctx.answerCallbackQuery();
     await showBigCategory(ctx, ctx.match[1]);
   });
 
-  // Category → Products page 1  (level 2 → 3)
   bot.callbackQuery(/^cat:(?!page:)(.+)$/, async (ctx) => {
     await ctx.answerCallbackQuery();
     await showCategoryProducts(ctx, ctx.match[1], 1);
   });
 
-  // Category pagination
   bot.callbackQuery(/^cat:page:([^:]+):(\d+)$/, async (ctx) => {
     await ctx.answerCallbackQuery();
     await showCategoryProducts(ctx, ctx.match[1], Number(ctx.match[2]));
   });
 
-  // Product → Buy flow
   bot.callbackQuery(/^prod:(.+)$/, async (ctx) => {
     await ctx.answerCallbackQuery();
     await handleProductSelect(ctx, ctx.match[1]);

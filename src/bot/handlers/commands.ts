@@ -12,8 +12,7 @@ import type { BotContext } from "../context";
 import { replyMainMenu, inlineMainMenu, navRow } from "../keyboards";
 import { resetFlow } from "../session";
 import { sendAssetPhoto } from "../assets";
-
-// ... everything above stays the same ...
+import { safeEditOrSend } from "../helpers/render";
 
 const WELCOME_HTML = [
   "👋 <b>Welcome to Smith TOPUP</b> 🛍",
@@ -41,42 +40,29 @@ async function showWelcome(ctx: BotContext) {
     reply_markup: inlineMainMenu(),
   });
   if (!sent) {
-    await ctx.reply(WELCOME_HTML, {
-      parse_mode: "HTML",
-      reply_markup: inlineMainMenu(),
-    });
+    await ctx.reply(WELCOME_HTML, { parse_mode: "HTML", reply_markup: inlineMainMenu() });
   }
-  // Ensure reply keyboard is present
-  await ctx.reply("Choose an option below 👇", {
-    reply_markup: replyMainMenu,
-  });
+  await ctx.reply("Choose an option below 👇", { reply_markup: replyMainMenu });
 }
 
 async function showHome(ctx: BotContext) {
   resetFlow(ctx);
-  await ctx.reply("🏠 <b>Main Menu</b>", {
-    parse_mode: "HTML",
-    reply_markup: replyMainMenu,
-  });
-  await ctx.reply("What would you like to do?", {
-    reply_markup: inlineMainMenu(),
-  });
+  await safeEditOrSend(ctx, "🏠 <b>Main Menu</b>\n\nWhat would you like to do?", inlineMainMenu());
 }
 
 async function handleCancel(ctx: BotContext) {
   resetFlow(ctx);
   const hadFlow = Boolean(ctx.session.flow);
   await ctx.reply(
-    hadFlow
-      ? "❌ Canceled. Back to the main menu."
-      : "🏠 Main menu.",
+    hadFlow ? "❌ Canceled. Back to the main menu." : "🏠 Main menu.",
     { reply_markup: replyMainMenu },
   );
 }
 
 async function showSupport(ctx: BotContext) {
   resetFlow(ctx);
-  await ctx.reply(
+  await safeEditOrSend(
+    ctx,
     [
       "💬 <b>Support</b>",
       "",
@@ -86,11 +72,7 @@ async function showSupport(ctx: BotContext) {
       `📢 Channel: ${CHANNELLINK}`,
       `👥 Group: ${GROUPLINK}`,
     ].join("\n"),
-    {
-      parse_mode: "HTML",
-      reply_markup: navRow(),
-      link_preview_options: { is_disabled: true },
-    },
+    navRow(),
   );
 }
 
@@ -98,7 +80,7 @@ async function showProfile(ctx: BotContext) {
   resetFlow(ctx);
   const user = ctx.state.user;
   if (!user) {
-    await ctx.reply("⚠️ Couldn't load your profile. Try /start again.");
+    await safeEditOrSend(ctx, "⚠️ Couldn't load your profile. Try /start again.", navRow());
     return;
   }
 
@@ -108,7 +90,8 @@ async function showProfile(ctx: BotContext) {
     prisma.payment.count({ where: { order: { userId: user.id } } }),
   ]);
 
-  await ctx.reply(
+  await safeEditOrSend(
+    ctx,
     [
       "👤 <b>Your Profile</b>",
       "",
@@ -121,10 +104,8 @@ async function showProfile(ctx: BotContext) {
       `💳 Payments: ${paymentCount}`,
       "",
       `📅 Joined: ${user.createdAt.toLocaleDateString()}`,
-    ]
-      .filter(Boolean)
-      .join("\n"),
-    { parse_mode: "HTML", reply_markup: navRow() },
+    ].filter(Boolean).join("\n"),
+    navRow(),
   );
 }
 
@@ -132,8 +113,8 @@ export function registerCommands(bot: Bot<BotContext>) {
   bot.command("start", showWelcome);
   bot.command("menu", showHome);
   bot.command("cancel", handleCancel);
-  bot.command("support", showSupport);   // was handleSupport
-  bot.command("profile", showProfile);   // was handleProfile
+  bot.command("support", showSupport);
+  bot.command("profile", showProfile);
   bot.command("help", showWelcome);
 }
 

@@ -1,9 +1,11 @@
 import type { Bot } from "grammy";
+import { InlineKeyboard } from "grammy";
 import prisma from "@/lib/prisma";
 import { formatPrice } from "@/lib/utils";
 import type { BotContext } from "../context";
 import { navRow } from "../keyboards";
 import { resetFlow } from "../session";
+import { safeEditOrSend } from "../helpers/render";
 
 export async function showOrders(ctx: BotContext) {
   resetFlow(ctx);
@@ -18,9 +20,7 @@ export async function showOrders(ctx: BotContext) {
   });
 
   if (!orders.length) {
-    await ctx.reply("📦 You haven't placed any orders yet.", {
-      reply_markup: navRow(),
-    });
+    await safeEditOrSend(ctx, "📦 You haven't placed any orders yet.", navRow());
     return;
   }
 
@@ -33,18 +33,14 @@ export async function showOrders(ctx: BotContext) {
   }
   lines.push("", "Tap an order below to view details.");
 
-  const kb = new (require("grammy").InlineKeyboard)();
-  // inline buttons for last 5
+  const kb = new InlineKeyboard();
   const recent = orders.slice(0, 5);
   for (const o of recent) {
     kb.text(`${o.reference.slice(-8)} · ${humanStatus(o.status)}`, `order:view:${o.id}`).row();
   }
   kb.text("🏠 Home", "nav:home");
 
-  await ctx.reply(lines.join("\n"), {
-    parse_mode: "HTML",
-    reply_markup: kb,
-  });
+  await safeEditOrSend(ctx, lines.join("\n"), kb);
 }
 
 async function viewOrder(ctx: BotContext, orderId: string) {
@@ -56,7 +52,7 @@ async function viewOrder(ctx: BotContext, orderId: string) {
     include: { items: true, payment: true },
   });
   if (!order) {
-    await ctx.reply("⚠️ Order not found.");
+    await safeEditOrSend(ctx, "⚠️ Order not found.", navRow());
     return;
   }
 
@@ -85,10 +81,7 @@ async function viewOrder(ctx: BotContext, orderId: string) {
     }
   }
 
-  await ctx.reply(lines.join("\n"), {
-    parse_mode: "HTML",
-    reply_markup: navRow(),
-  });
+  await safeEditOrSend(ctx, lines.join("\n"), navRow());
 }
 
 export function registerOrders(bot: Bot<BotContext>) {
