@@ -517,6 +517,23 @@ model Favourite {
   @@index([userId])
   @@map("favourites")
 }
+
+
+// ─────────────────────────────────────────────
+// BotSession  = FSM state for the Telegram bot (persistent)
+// Kept separate from Order/Payment — clearing this MUST NOT delete orders.
+// ─────────────────────────────────────────────
+model BotSession {
+  id        String   @id @default(cuid())
+  chatId    String   @unique   // ctx.chat.id as string
+  userId    String?             // resolved User.id, for convenience
+  data      Json     @default("{}")
+  updatedAt DateTime @updatedAt
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@map("bot_sessions")
+}
 ```
 
 # Teck Stack 
@@ -705,139 +722,6 @@ model Favourite {
 ```
 # File/Folder structure 
 ```txt
-NEXTJS
-├── .env
-├── .gitignore
-├── AGENTS.md
-├── components.json
-├── eslint.config.mjs
-├── next-env.d.ts
-├── next.config.ts
-├── package-lock.json
-├── package.json
-├── postcss.config.mjs
-├── prisma7.config.ts
-├── README.md
-├── tsconfig.json
-├── tsconfig.tsbuildinfo
-├── .next/
-├── node_modules/
-├── prisma/
-│   ├── migrations/
-│   ├── schema.prisma
-│   └── seed.ts
-├── public/
-└── src/
-    ├── actions/
-    │   ├── admin.ts
-    │   └── user.ts
-    ├── app/
-    │   ├── (admin)/
-    │   │   └── admin/
-    │   │       ├── orders/
-    │   │       │   └── page.tsx
-    │   │       ├── payments/
-    │   │       │   └── page.tsx
-    │   │       ├── products/
-    │   │       │   └── page.tsx
-    │   │       ├── users/
-    │   │       │   └── page.tsx
-    │   │       ├── layout.tsx
-    │   │       └── page.tsx
-    │   ├── (app)/
-    │   │   ├── [categoryId]/
-    │   │   │   └── page.tsx
-    │   │   ├── favourites/
-    │   │   │   └── page.tsx
-    │   │   ├── orders/
-    │   │   │   └── page.tsx
-    │   │   ├── payments/
-    │   │   │   └── page.tsx
-    │   │   ├── profile/
-    │   │   │   └── page.tsx
-    │   │   ├── layout.tsx
-    │   │   └── page.tsx
-    │   ├── (bot)/
-    │   │   └── bot/
-    │   │       └── route.ts
-    │   ├── favicon.ico
-    │   ├── globals.css
-    │   └── layout.tsx
-    ├── bot/
-    │   ├── handlers/
-    │   │   ├── orders.ts
-    │   │   ├── payments.ts
-    │   │   ├── products.ts
-    │   │   ├── profile.ts
-    │   │   ├── start.ts
-    │   │   └── support.ts
-    │   └── bot.ts
-    ├── components/
-    │   ├── admin/
-    │   │   └── admin-nav.tsx
-    │   ├── blocks/
-    │   │   ├── checkout.tsx.tsx     // links.et verification of receipt 
-    │   │   ├── verification-form.tsx // player id verification dynamic based on the game 
-    │   │   ├── big-category-card.tsx
-    │   │   ├── category-tap.tsx
-    │   │   ├── order-card.tsx
-    │   │   ├── payment-card.tsx
-    │   │   ├── product-row.tsx
-    │   │   └── profile-block.tsx
-    │   ├── common/
-    │   │   ├── bottom-nav.tsx
-    │   │   └── telegram-init.tsx
-    │   └── ui/
-    │       ├── avatar.tsx
-    │       ├── button.tsx
-    │       ├── card.tsx
-    │       ├── chart.tsx
-    │       ├── dialog.tsx
-    │       ├── drawer.tsx
-    │       ├── empty.tsx
-    │       ├── input.tsx
-    │       ├── item.tsx
-    │       ├── separator.tsx
-    │       ├── skeleton.tsx
-    │       ├── spinner.tsx
-    │       ├── table.tsx
-    │       ├── tabs.tsx
-    │       └── toast.tsx
-    ├── generated/
-    │   └── prisma/
-    │       ├── internal/
-    │       │   └── models/
-    │       │       ├── BigCategory.ts
-    │       │       ├── Category.ts
-    │       │       ├── Favourite.ts
-    │       │       ├── Order.ts
-    │       │       ├── OrderItem.ts
-    │       │       ├── Payment.ts
-    │       │       ├── Product.ts
-    │       │       ├── ProductPriceHistory.ts
-    │       │       ├── ProviderSubTransaction.ts
-    │       │       ├── RequirementField.ts
-    │       │       ├── User.ts
-    │       │       ├── VoucherCode.ts
-    │       │       └── WebhookEvent.ts
-    │       ├── browser.ts
-    │       ├── client.ts
-    │       ├── commonInputTypes.ts
-    │       ├── enums.ts
-    │       └── models.ts
-    ├── hooks/
-    │   └── use-mobile.ts
-    └── lib/
-        ├── auth/
-        │   ├── get-user.ts
-        │   ├── session.ts
-        │   └── telegram.ts
-        ├── constants.ts
-        ├── payment.ts
-        ├── prisma.ts
-        ├── shop2topup.ts
-        ├── utils.ts
-        └── volsever.ts
 ```
 
 Before writing any code, read and verify the latest official documentation for the technologies being used.
@@ -854,7 +738,7 @@ Documentation:
 - Zod: https://zod.dev/
 - Motion ("motion.div"): https://motion.dev/docs/react
 - shadcn/ui (Base UI): https://ui.shadcn.com/docs
-- 
+  
 ### Main reseller Api
 - https://shop2topup.com/en
 - https://shop2topup.com/en/reseller-api
