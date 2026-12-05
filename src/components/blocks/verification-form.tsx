@@ -6,6 +6,7 @@ import {
   IconMinus,
   IconPlus,
   IconShieldCheck,
+  IconTicket,
 } from "@tabler/icons-react";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -38,7 +39,11 @@ interface VerificationFormProps {
 }
 
 export function VerificationForm({ product, onVerified }: VerificationFormProps) {
-  const [fields, setFields] = useState<ProductRequirement[] | null>(null);
+  const isVoucher = product.productType === "VOUCHER";
+
+  const [fields, setFields] = useState<ProductRequirement[] | null>(
+    isVoucher ? [] : null,
+  );
   const [values, setValues] = useState<Record<string, string>>({});
   const [quantity, setQuantity] = useState(1);
   const [error, setError] = useState<string | null>(null);
@@ -48,6 +53,7 @@ export function VerificationForm({ product, onVerified }: VerificationFormProps)
   );
 
   useEffect(() => {
+    if (isVoucher) return;
     let cancelled = false;
     getProductRequirements(product.id)
       .then((data) => {
@@ -62,7 +68,7 @@ export function VerificationForm({ product, onVerified }: VerificationFormProps)
     return () => {
       cancelled = true;
     };
-  }, [product.id]);
+  }, [product.id, isVoucher]);
 
   const total = Number(product.sellPriceEtb) * quantity;
 
@@ -80,7 +86,6 @@ export function VerificationForm({ product, onVerified }: VerificationFormProps)
     }
 
     startTransition(async () => {
-      // Loading toast — kept open until the server responds.
       const loadingToastId = toast.add({
         type: "loading",
         title: "Verifying player",
@@ -132,6 +137,85 @@ export function VerificationForm({ product, onVerified }: VerificationFormProps)
     if (!pendingVerified) return;
     onVerified(pendingVerified);
     setPendingVerified(null);
+  }
+
+  // ─────────────────────────────────────────────
+  // Voucher path — no player, no API call
+  // ─────────────────────────────────────────────
+  if (isVoucher) {
+    return (
+      <div className="space-y-4 px-4 pb-2">
+        <div className="rounded-lg border bg-muted/30 p-3 text-sm">
+          <div className="flex items-center gap-2">
+            <IconTicket className="size-4 text-primary" />
+            <p className="font-medium">{product.name}</p>
+          </div>
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            {formatPrice(product.sellPriceEtb)} per voucher
+          </p>
+        </div>
+
+        <div className="rounded-lg border bg-emerald-500/5 p-3 text-xs">
+          <p className="font-medium text-foreground">Digital voucher</p>
+          <p className="mt-1 text-muted-foreground">
+            You&apos;ll receive a voucher code after payment. No player ID is
+            required — just pay and collect your code.
+          </p>
+        </div>
+
+        <div className="space-y-1.5">
+          <label className="text-xs font-medium text-muted-foreground">
+            Quantity
+          </label>
+          <div className="flex items-center gap-3">
+            <Button
+              type="button"
+              variant="outline"
+              size="icon-sm"
+              disabled={quantity <= 1}
+              onClick={() => setQuantity((q) => Math.max(1, q - 1))}
+            >
+              <IconMinus className="size-4" />
+            </Button>
+            <span className="flex-1 text-center text-sm font-medium">
+              {quantity}
+            </span>
+            <Button
+              type="button"
+              variant="outline"
+              size="icon-sm"
+              disabled={quantity >= 99}
+              onClick={() => setQuantity((q) => Math.min(99, q + 1))}
+            >
+              <IconPlus className="size-4" />
+            </Button>
+          </div>
+        </div>
+
+        <Separator />
+
+        <div className="flex items-center justify-between text-sm">
+          <span className="text-muted-foreground">Total</span>
+          <span className="font-semibold tabular-nums">
+            {formatPrice(total)}
+          </span>
+        </div>
+
+        <Button
+          type="button"
+          className="w-full"
+          onClick={() =>
+            onVerified({
+              player: { id: "", name: "", region: null },
+              quantity,
+              requirements: {},
+            })
+          }
+        >
+          Continue to payment
+        </Button>
+      </div>
+    );
   }
 
   if (fields === null) {
@@ -207,7 +291,6 @@ export function VerificationForm({ product, onVerified }: VerificationFormProps)
           );
         })}
 
-        {/* ── Quantity Stepper ── */}
         <div className="space-y-1.5">
           <label className="text-xs font-medium text-muted-foreground">
             Quantity

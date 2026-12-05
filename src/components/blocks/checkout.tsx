@@ -7,11 +7,12 @@ import {
   IconAlertTriangle,
   IconCircleCheck,
   IconCopy,
+  IconHash,
   IconLink,
   IconMessage,
-  IconHash,
   IconReceipt,
   IconShieldCheck,
+  IconTicket,
 } from "@tabler/icons-react";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -24,6 +25,7 @@ import { toast } from "@/components/ui/toast";
 import {
   createPendingOrder,
   submitReceiptAndFulfill,
+  type DeliveredVoucher,
 } from "@/actions/user";
 import { PAYMENTNAME, PAYMENTNUMBER } from "@/lib/constants";
 import { formatPrice, type Serialized } from "@/lib/utils";
@@ -45,12 +47,15 @@ interface CheckoutProps {
     orderId: string;
     reference: string;
     warning?: boolean;
+    vouchers?: DeliveredVoucher[];
   }) => void;
 }
 
 type Mode = "message" | "url" | "text";
 
 export function Checkout({ product, verified, onSuccess }: CheckoutProps) {
+  const isVoucher = product.productType === "VOUCHER";
+
   // ── Pending order creation (once per mount) ──
   const [pendingOrder, setPendingOrder] = useState<PendingOrder | null>(null);
   const [creating, setCreating] = useState(true);
@@ -65,8 +70,14 @@ export function Checkout({ product, verified, onSuccess }: CheckoutProps) {
         productId: product.id,
         quantity: verified.quantity,
         requirements: verified.requirements,
-        playerName: verified.player.name,
-        playerRegion: verified.player.region ?? undefined,
+        playerName:
+          product.productType === "TOPUP"
+            ? verified.player.name
+            : undefined,
+        playerRegion:
+          product.productType === "TOPUP"
+            ? verified.player.region ?? undefined
+            : undefined,
       });
       if (result.ok) setPendingOrder(result);
       else setCreateError(result.error);
@@ -75,7 +86,7 @@ export function Checkout({ product, verified, onSuccess }: CheckoutProps) {
     } finally {
       setCreating(false);
     }
-  }, [product.id, verified]);
+  }, [product.id, product.productType, verified]);
 
   useEffect(() => {
     if (createdRef.current) return;
@@ -122,7 +133,9 @@ export function Checkout({ product, verified, onSuccess }: CheckoutProps) {
       return;
     }
     if (!receiptInput.trim()) {
-      setError("Please paste your Telebirr message, receipt URL, or transaction number.");
+      setError(
+        "Please paste your Telebirr message, receipt URL, or transaction number.",
+      );
       return;
     }
 
@@ -163,6 +176,7 @@ export function Checkout({ product, verified, onSuccess }: CheckoutProps) {
           orderId: result.orderId,
           reference: result.reference,
           warning: result.warning === "REVIEW",
+          vouchers: result.vouchers,
         });
       } catch {
         setError("Something went wrong. Please try again.");
@@ -180,7 +194,6 @@ export function Checkout({ product, verified, onSuccess }: CheckoutProps) {
 
   const isPendingError = errorCode === "PENDING";
 
-  // ── Pending order creation states ──
   if (creating) {
     return (
       <div className="flex flex-col items-center justify-center gap-3 px-4 py-12">
@@ -196,7 +209,9 @@ export function Checkout({ product, verified, onSuccess }: CheckoutProps) {
         <Alert variant="destructive">
           <IconAlertTriangle />
           <AlertTitle>Couldn&apos;t start checkout</AlertTitle>
-          <AlertDescription>{createError ?? "Order not available."}</AlertDescription>
+          <AlertDescription>
+            {createError ?? "Order not available."}
+          </AlertDescription>
         </Alert>
         <Button type="button" onClick={retryCreate} className="w-full">
           Try again
@@ -210,25 +225,38 @@ export function Checkout({ product, verified, onSuccess }: CheckoutProps) {
       {/* ── Order reference ── */}
       <div className="flex items-center justify-between rounded-lg border bg-muted/30 px-3 py-2 text-xs">
         <span className="text-muted-foreground">Order</span>
-        <span className="font-mono font-medium">
-          {pendingOrder.reference}
-        </span>
+        <span className="font-mono font-medium">{pendingOrder.reference}</span>
       </div>
 
-      {/* ── Player confirmation ── */}
-      <div className="rounded-lg border bg-muted/30 p-3 text-sm">
-        <div className="flex items-center gap-2">
-          <IconCircleCheck className="size-4 text-emerald-600 dark:text-emerald-400" />
-          <span className="font-medium">Player verified</span>
+      {/* ── Player / Voucher confirmation ── */}
+      {isVoucher ? (
+        <div className="rounded-lg border bg-muted/30 p-3 text-sm">
+          <div className="flex items-center gap-2">
+            <IconTicket className="size-4 text-primary" />
+            <span className="font-medium">Digital voucher</span>
+          </div>
+          <p className="mt-1 text-xs text-muted-foreground">
+            {product.name} × {verified.quantity}
+          </p>
+          <p className="text-xs text-muted-foreground">
+            Your code will be delivered after payment.
+          </p>
         </div>
-        <p className="mt-1 text-xs text-muted-foreground">
-          {verified.player.name}
-          {verified.player.region ? ` · ${verified.player.region}` : ""}
-        </p>
-        <p className="text-xs text-muted-foreground">
-          {product.name} × {verified.quantity}
-        </p>
-      </div>
+      ) : (
+        <div className="rounded-lg border bg-muted/30 p-3 text-sm">
+          <div className="flex items-center gap-2">
+            <IconCircleCheck className="size-4 text-emerald-600 dark:text-emerald-400" />
+            <span className="font-medium">Player verified</span>
+          </div>
+          <p className="mt-1 text-xs text-muted-foreground">
+            {verified.player.name}
+            {verified.player.region ? ` · ${verified.player.region}` : ""}
+          </p>
+          <p className="text-xs text-muted-foreground">
+            {product.name} × {verified.quantity}
+          </p>
+        </div>
+      )}
 
       {/* ── Payment instructions ── */}
       <div className="space-y-2">
@@ -381,12 +409,27 @@ export function Checkout({ product, verified, onSuccess }: CheckoutProps) {
 export function CheckoutSuccess({
   reference,
   warning,
+  isVoucher,
+  vouchers,
   onClose,
 }: {
   reference: string;
   warning?: boolean;
+  isVoucher?: boolean;
+  vouchers?: DeliveredVoucher[];
   onClose: () => void;
 }) {
+  function copyCode(code: string) {
+    if (typeof navigator !== "undefined" && navigator.clipboard) {
+      navigator.clipboard.writeText(code).then(
+        () => toast.add({ type: "success", title: "Code copied" }),
+        () => toast.add({ type: "error", title: "Couldn't copy" }),
+      );
+    }
+  }
+
+  const hasCodes = (vouchers?.length ?? 0) > 0;
+
   return (
     <div className="space-y-4 px-4 pb-2 text-center">
       <div className="flex justify-center">
@@ -401,7 +444,52 @@ export function CheckoutSuccess({
           <span className="font-mono">{reference.slice(-8).toUpperCase()}</span>
         </p>
       </div>
-      {warning ? (
+
+      {/* Voucher codes */}
+      {isVoucher && hasCodes ? (
+        <div className="space-y-2 text-left">
+          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+            Your voucher{vouchers!.length > 1 ? "s" : ""}
+          </p>
+          {vouchers!.map((v) => (
+            <div
+              key={v.code}
+              className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-3"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="truncate font-mono text-sm font-semibold">
+                  {v.code}
+                </span>
+                <Button
+                  type="button"
+                  size="icon-sm"
+                  variant="ghost"
+                  onClick={() => copyCode(v.code)}
+                  aria-label={`Copy voucher ${v.code}`}
+                >
+                  <IconCopy className="size-4" />
+                </Button>
+              </div>
+              {v.serialNumber ? (
+                <p className="mt-1 text-[11px] text-muted-foreground">
+                  SN: {v.serialNumber}
+                </p>
+              ) : null}
+              {v.expiryDate ? (
+                <p className="text-[11px] text-muted-foreground">
+                  Expires{" "}
+                  {new Date(v.expiryDate).toLocaleDateString()}
+                </p>
+              ) : null}
+            </div>
+          ))}
+        </div>
+      ) : isVoucher ? (
+        <p className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-400">
+          Your payment was verified. Voucher codes will be delivered to your
+          Telegram chat shortly.
+        </p>
+      ) : warning ? (
         <p className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-400">
           Your payment was verified. Our team will process the top-up shortly.
         </p>
@@ -410,6 +498,7 @@ export function CheckoutSuccess({
           You&apos;ll receive a notification when it&apos;s delivered.
         </p>
       )}
+
       <div className="flex flex-col gap-2">
         <Link href="/orders" onClick={onClose} className={buttonVariants()}>
           View orders

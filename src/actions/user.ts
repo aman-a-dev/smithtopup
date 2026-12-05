@@ -506,12 +506,19 @@ const submitReceiptSchema = z.object({
     .min(1, "Paste your Telebirr message, receipt URL, or transaction number."),
 });
 
+export type DeliveredVoucher = {
+  code: string;
+  serialNumber: string | null;
+  expiryDate: string | null;
+};
+
 export type SubmitReceiptResult =
   | {
     ok: true;
     orderId: string;
     reference: string;
     warning?: "REVIEW";
+    vouchers?: DeliveredVoucher[];
   }
   | { ok: false; error: string; code?: string };
 
@@ -519,7 +526,7 @@ export type SubmitReceiptResult =
  * Pulls the receipt reference (and canonical URL, if a URL is present) out
  * of any of these three inputs without relying on the SMS wording:
  *
- *  1. Full SMS text — we scan for the Telebirr host anywhere in the string,
+ *  1. Full SMS text — scan for the Telebirr host anywhere in the string,
  *     then read `/receipt/<CODE>`.
  *  2. A bare URL — same extraction.
  *  3. A bare reference like `DL342PWLIQ`.
@@ -544,7 +551,6 @@ function extractReceiptFromAnyInput(
     };
   }
 
-  // Bare reference (the whole input is a token).
   if (/^[A-Za-z0-9]{6,32}$/.test(trimmed)) {
     return { reference: trimmed.toUpperCase() };
   }
@@ -556,11 +562,6 @@ function extractReceiptFromAnyInput(
  * Verifies the receipt via links.et with `expect`, then, on success,
  * creates the Payment + marks the order PAID, and submits the provider
  * order to shop2topup.
- *
- * The three checks the flow requires (amount ≥ price×qty, correct receiver,
- * receipt not used before) are all done by links.et via `expect` +
- * `history.checkedBefore`; we additionally enforce uniqueness with the
- * DB-level `Payment.receiptReference` constraint.
  */
 export async function submitReceiptAndFulfill(
   input: z.infer<typeof submitReceiptSchema>,
@@ -574,11 +575,11 @@ export async function submitReceiptAndFulfill(
       error: parsed.error.issues[0]?.message ?? "Invalid input.",
     };
   }
-  const { orderId, receiptInput } = parsed.data;
+  const { orderId: inputOrderId, receiptInput } = parsed.data;
 
   // ── Load the pending order ──
   const order = await prisma.order.findFirst({
-    where: { id: orderId, userId: user.id },
+    where: { id: inputOrderId, userId: user.id },
     include: {
       items: {
         include: {
@@ -612,8 +613,15 @@ export async function submitReceiptAndFulfill(
     };
   }
 
+  // ── Snapshot non-null fields up front. Narrowing across many awaits
+  //    and try/catch blocks is fragile; explicit locals stay narrow.
+  const orderIdLocal = order.id;
+  const orderRefLocal = order.reference;
+  const orderTotalEtb = order.totalAmountEtb;
+
   const item = order.items[0]!;
   const product = item.product;
+
   if (!product.providerItemId) {
     return { ok: false, error: "This product cannot be fulfilled online." };
   }
@@ -623,8 +631,13 @@ export async function submitReceiptAndFulfill(
       error: "Order is missing provider id. Please contact support.",
     };
   }
+  const providerItemId = product.providerItemId;
+  const providerOrderIdLocal = item.providerOrderId;
+  const itemQuantity = item.quantity;
+  const itemRequirements = (item.requirements as Record<string, string>) ?? {};
+  const itemExpectedUnitPriceUsd = item.expectedUnitPriceUsd?.toString();
 
-  const totalNum = Number(order.totalAmountEtb);
+  const totalNum = Number(orderTotalEtb);
 
   // ── Extract the receipt ──
   const extracted = extractReceiptFromAnyInput(receiptInput);
@@ -645,8 +658,7 @@ export async function submitReceiptAndFulfill(
     return { ok: false, error: "This receipt has already been used." };
   }
 
-  // Stable idempotency key — same receipt always maps to the same key,
-  // so a retry with the same receipt replays the same links.et request.
+  // Stable idempotency key — same receipt always maps to the same key.
   const idempotencyKey = `receipt-${createHash("sha256")
     .update(extracted.reference)
     .digest("hex")
@@ -716,12 +728,12 @@ export async function submitReceiptAndFulfill(
 
   // ── The three checks ──
 
-  // 1. Duplicate (links.et history — catches receipts used by other keys too)
+  // 1. Duplicate (links.et history)
   if (success.history?.checkedBefore) {
     return { ok: false, error: "This receipt has already been used." };
   }
 
-  // 2. Receiver (account + name must match what we send as `expect`)
+  // 2. Receiver
   const receiver = success.receiverCheck;
   if (!receiver || receiver.match !== true) {
     return {
@@ -732,7 +744,7 @@ export async function submitReceiptAndFulfill(
     };
   }
 
-  // 3. Amount (must not be less than the expected total)
+  // 3. Amount
   const amount = success.amountCheck;
   if (!amount || amount.result === null) {
     return {
@@ -751,13 +763,13 @@ export async function submitReceiptAndFulfill(
     };
   }
 
-  // ── Payment verified — persist + mark PAID atomically ──
+  // ── STEP: Persist payment + mark order PAID atomically ──
   try {
     await prisma.$transaction([
       prisma.payment.create({
         data: {
-          orderId: order.id,
-          amountEtb: order.totalAmountEtb,
+          orderId: orderIdLocal,
+          amountEtb: orderTotalEtb,
           receiptReference: extracted.reference,
           status: "VERIFIED",
           verifiedAt: new Date(),
@@ -765,7 +777,7 @@ export async function submitReceiptAndFulfill(
         },
       }),
       prisma.order.update({
-        where: { id: order.id },
+        where: { id: orderIdLocal },
         data: { status: "PAID" },
       }),
     ]);
@@ -778,14 +790,14 @@ export async function submitReceiptAndFulfill(
     return { ok: false, error: "Couldn't save payment. Please try again." };
   }
 
-  // ── Submit to shop2topup ──
+  // ── STEP: Submit to shop2topup ──
   try {
     const providerResponse = await createShopOrder({
-      order_id: item.providerOrderId,
-      sub_category_id: product.providerItemId,
-      quantity: item.quantity,
-      requirements: (item.requirements as Record<string, string>) ?? {},
-      expected_unit_price: item.expectedUnitPriceUsd?.toString(),
+      order_id: providerOrderIdLocal,
+      sub_category_id: providerItemId,
+      quantity: itemQuantity,
+      requirements: itemRequirements,
+      expected_unit_price: itemExpectedUnitPriceUsd,
     });
 
     const providerOrder = (
@@ -794,8 +806,9 @@ export async function submitReceiptAndFulfill(
 
     const chargedAmountStr = providerOrder?.charged_amount ?? undefined;
     const unitPriceStr = (() => {
-      if (!providerOrder?.charged_amount || !item.quantity) return undefined;
-      const n = Number(providerOrder.charged_amount) / item.quantity;
+      const charged = providerOrder?.charged_amount;
+      if (!charged || !itemQuantity) return undefined;
+      const n = Number(charged) / itemQuantity;
       return Number.isFinite(n) ? n.toFixed(6) : undefined;
     })();
 
@@ -812,13 +825,14 @@ export async function submitReceiptAndFulfill(
         },
       });
       await prisma.order.update({
-        where: { id: order.id },
+        where: { id: orderIdLocal },
         data: { status: "COMPLETED" },
       });
 
-      if (providerOrder?.vouchers?.length) {
+      const providerVouchers = providerOrder?.vouchers;
+      if (providerVouchers?.length) {
         await prisma.voucherCode.createMany({
-          data: providerOrder.vouchers.map((v) => ({
+          data: providerVouchers.map((v) => ({
             orderItemId: item.id,
             code: v.code,
             serialNumber: v.serial_number ?? null,
@@ -838,7 +852,7 @@ export async function submitReceiptAndFulfill(
         },
       });
       await prisma.order.update({
-        where: { id: order.id },
+        where: { id: orderIdLocal },
         data: { status: "REFUNDED" },
       });
     } else if (providerStatus === "partial") {
@@ -851,11 +865,10 @@ export async function submitReceiptAndFulfill(
         },
       });
       await prisma.order.update({
-        where: { id: order.id },
+        where: { id: orderIdLocal },
         data: { status: "PARTIALLY_REFUNDED" },
       });
     } else {
-      // pending or unknown — reconciler picks it up from `providerStatus: PENDING`
       await prisma.orderItem.update({
         where: { id: item.id },
         data: {
@@ -866,18 +879,39 @@ export async function submitReceiptAndFulfill(
         },
       });
       await prisma.order.update({
-        where: { id: order.id },
+        where: { id: orderIdLocal },
         data: { status: "PROCESSING" },
       });
     }
 
+    // ── Collect voucher codes for the success screen ──
+    let vouchers: DeliveredVoucher[] | undefined;
+    if (product.productType === "VOUCHER") {
+      const rows = await prisma.voucherCode.findMany({
+        where: { orderItemId: item.id },
+        orderBy: { createdAt: "asc" },
+      });
+      if (rows.length > 0) {
+        vouchers = rows.map((v) => ({
+          code: v.code,
+          serialNumber: v.serialNumber,
+          expiryDate: v.expiryDate ? v.expiryDate.toISOString() : null,
+        }));
+      }
+    }
+
     revalidatePath("/orders");
     revalidatePath("/payments");
-    return { ok: true, orderId: order.id, reference: order.reference };
+    return {
+      ok: true,
+      orderId: orderIdLocal,
+      reference: orderRefLocal,
+      vouchers,
+    };
   } catch (err) {
     // Payment is captured but provider failed. Hand off to admin review.
     await prisma.order.update({
-      where: { id: order.id },
+      where: { id: orderIdLocal },
       data: { status: "MANUAL_REVIEW" },
     });
     await prisma.orderItem.update({
@@ -888,9 +922,9 @@ export async function submitReceiptAndFulfill(
     });
 
     console.error("[shop2topup] provider order creation failed", {
-      orderId: order.id,
-      reference: order.reference,
-      providerOrderId: item.providerOrderId,
+      orderId: orderIdLocal,
+      reference: orderRefLocal,
+      providerOrderId: providerOrderIdLocal,
       error: err,
     });
 
@@ -899,13 +933,12 @@ export async function submitReceiptAndFulfill(
     revalidatePath("/admin/orders");
     return {
       ok: true,
-      orderId: order.id,
-      reference: order.reference,
+      orderId: orderIdLocal,
+      reference: orderRefLocal,
       warning: "REVIEW",
     };
   }
 }
-
 // ─────────────────────────────────────────────
 // DEPRECATED — Step 2 (atomic create + verify)
 // Kept for the bot flows that still call it. Once the bot migrates to
