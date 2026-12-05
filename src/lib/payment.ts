@@ -18,10 +18,10 @@ export class LinksEtError extends Error {
   readonly code: string;
   readonly httpStatus: number;
   readonly retryable: boolean;
-  readonly retryAfter?: number; // seconds
-  readonly detected?: string;   // for not_an_image
-  readonly used?: number;       // for quota_exceeded
-  readonly cap?: number;        // for quota_exceeded
+  readonly retryAfter?: number;
+  readonly detected?: string;
+  readonly used?: number;
+  readonly cap?: number;
 
   constructor(opts: {
     code: string;
@@ -45,23 +45,21 @@ export class LinksEtError extends Error {
   }
 }
 
-/** Maps agents.md error table → retryable flag. */
 function determineRetryable(httpStatus: number, code: string): boolean {
   if (httpStatus === 400) {
     if (code === "invalid_json" || code === "invalid_request") return false;
     if (code === "not_an_image") return false;
-    // "400 none — Yes, with backoff. bad URL or gave up waiting for a busy bank."
     if (!code) return true;
   }
-  if (httpStatus === 401) return false; // missing_key, invalid_key, revoked_key
+  if (httpStatus === 401) return false;
   if (httpStatus === 429) {
     if (code === "rate_limited") return true;
-    if (code === "quota_exceeded") return false; // Retry-After can be days
-    if (code === "image_cap_reached") return false; // monthly allowance
-    if (code === "ocr_daily_cap_reached") return false; // "later", not immediate
+    if (code === "quota_exceeded") return false;
+    if (code === "image_cap_reached") return false;
+    if (code === "ocr_daily_cap_reached") return false;
   }
-  if (httpStatus === 502) return true; // bank answered, receipt failed validation
-  if (httpStatus === 503) return false; // ai_not_configured
+  if (httpStatus === 502) return true;
+  if (httpStatus === 503) return false;
   return false;
 }
 
@@ -93,9 +91,41 @@ async function parseLinksEtError(res: Response): Promise<LinksEtError> {
 /* ---------- Response shapes ---------- */
 
 export interface Receipt {
-  /** Switch on this, never on the host or providerKey. */
   source: string;
   [key: string]: unknown;
+}
+
+export interface ReceiverCheck {
+  /** true = paid to you, false = paid to someone else, null = cannot tell */
+  match: boolean | null;
+  account: "match" | "mismatch" | "not_shown" | "not_sent";
+  name: "match" | "mismatch" | "not_shown" | "not_sent";
+  receiver: { name: string | null; account: string | null } | null;
+}
+
+export interface AmountCheck {
+  match: boolean | null;
+  result: "exact" | "over" | "under" | null;
+  expected: number;
+  paid: number | null;
+  difference: number | null;
+}
+
+export interface ReceiptHistory {
+  scope: "account";
+  checkedBefore: boolean;
+  previousChecks: number;
+  firstCheckedAt: string | null;
+  lastCheckedAt: string | null;
+}
+
+export interface VerifyExpect {
+  /** Your account/wallet/phone, in full. 0911000000 / 251911000000 both work. */
+  receiverAccount?: string;
+  /** Full name the account is held in. */
+  receiverName?: string;
+  /** Birr you should receive (product price × quantity). Number, not string. */
+  amount?: number;
 }
 
 export interface VerifySuccess {
@@ -107,16 +137,24 @@ export interface VerifySuccess {
   rawHtmlLength?: number;
   error: null;
   receipt: Receipt;
+  cached?: boolean;
+  receiverCheck?: ReceiverCheck;
+  amountCheck?: AmountCheck;
+  history?: ReceiptHistory;
 }
 
 export interface VerifyAsync202 {
   processingStatus: "queued";
   requestId: string;
-  statusUrl: string;  // e.g. /api/verify/{id}
-  eventsUrl: string;  // SSE stream
+  statusUrl: string;
+  eventsUrl: string;
 }
 
 export type VerifyReceiptResult = VerifySuccess | VerifyAsync202;
+
+export type VerificationStatusResponse =
+  | (VerifySuccess & { processingStatus?: string; requestId?: string })
+  | { ok: false; error: string; processingStatus?: string; requestId?: string };
 
 export interface VerifyImageSuccess {
   ok: true;
@@ -124,10 +162,12 @@ export interface VerifyImageSuccess {
   resolvedUrl: string;
   httpStatus: number;
   fetchedAt: string;
-  receipt?: Receipt;          // detector output — not a receipt
+  receipt?: Receipt;
+  receiverCheck?: ReceiverCheck;
+  amountCheck?: AmountCheck;
   upstream?: {
     result?: {
-      receipt?: Receipt;      // trusted receipt is here
+      receipt?: Receipt;
     };
     error?: unknown;
   };
@@ -135,24 +175,15 @@ export interface VerifyImageSuccess {
 
 export type VerifyImageResult = VerifyImageSuccess | VerifyAsync202;
 
-/* ---------- Retry wrapper (respects agents.md rules) ---------- */
+/* ---------- Retry wrapper ---------- */
 
 export interface RetryOptions {
-  maxAttempts?: number; // default 3
+  maxAttempts?: number;
   onRetry?: (err: LinksEtError, attempt: number) => void;
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/**
- * Retries only when the error table says so.
- * - 429 rate_limited → waits Retry-After
- * - 502 → 1–2s jitter
- * - 400 with no code → exponential backoff
- * - quota_exceeded / image_cap_reached / ocr_daily_cap_reached → NOT retried here
- * - 401 / invalid_json / not_an_image → NOT retried
- * Treats 3 consecutive 502s or busy-bank 400s as an outage and stops.
- */
 async function withRetry<T>(
   operation: () => Promise<T>,
   opts: RetryOptions = {},
@@ -169,8 +200,7 @@ async function withRetry<T>(
       lastError = err;
       if (!err.retryable) throw err;
 
-      const isBusyBank400 =
-        err.httpStatus === 400 && !err.code;
+      const isBusyBank400 = err.httpStatus === 400 && !err.code;
       const is502 = err.httpStatus === 502;
       if (is502 || isBusyBank400) {
         consecutiveHard++;
@@ -200,23 +230,15 @@ async function withRetry<T>(
 /* ---------- POST /api/verify ---------- */
 
 export interface VerifyReceiptParams {
-  /** Full receipt URL. Works for every provider. */
   url?: string;
-  /** telebirr only. Same as transactioninfo.ethiotelecom.et/receipt/… */
   reference?: string;
-  /** Block up to this many ms, then return 202. Clamped to 30 000. */
   waitMs?: number;
-  /** Optional. Same key replays the first call’s requestId even on failure. */
   idempotencyKey?: string;
+  /** Optional receiver/amount checks. Sent through to links.et. */
+  expect?: VerifyExpect;
   retry?: RetryOptions;
 }
 
-/**
- * Verifies one receipt. Exactly one of `url` or `reference` is required.
- *
- * Siinqee links are NOT retried automatically (their receipts allow ~5 views total).
- * quota_exceeded and image_cap_reached are thrown immediately — handle them separately.
- */
 export async function verifyReceipt(
   params: VerifyReceiptParams,
 ): Promise<VerifyReceiptResult> {
@@ -228,8 +250,8 @@ export async function verifyReceipt(
   if (params.url) body.url = params.url;
   if (params.reference) body.reference = params.reference;
   if (params.waitMs !== undefined) body.waitMs = Math.min(params.waitMs, 30_000);
+  if (params.expect) body.expect = params.expect;
 
-  // Siinqee: disable automatic retry entirely.
   const isSiinqee = params.url?.toLowerCase().includes("siinqee") ?? false;
   const retryOpts = isSiinqee
     ? { ...params.retry, maxAttempts: 1 }
@@ -249,13 +271,9 @@ export async function verifyReceipt(
 
 /* ---------- Async follow-up (202) ---------- */
 
-/**
- * Poll this after a 202. Returns the same success envelope once resolved,
- * plus `processingStatus` and `requestId`.
- */
 export async function getVerificationStatus(
   requestIdOrStatusUrl: string,
-): Promise<VerifySuccess & { processingStatus: string; requestId: string }> {
+): Promise<VerificationStatusResponse> {
   const path = requestIdOrStatusUrl.startsWith("http")
     ? requestIdOrStatusUrl
     : `${BASE_URL}/api/verify/${requestIdOrStatusUrl}`;
@@ -265,7 +283,6 @@ export async function getVerificationStatus(
   return res.json();
 }
 
-/** SSE stream URL for a 202 requestId. */
 export function getVerificationEventsUrl(requestIdOrEventsUrl: string): string {
   if (requestIdOrEventsUrl.startsWith("http")) return requestIdOrEventsUrl;
   return `${BASE_URL}/api/verify/${requestIdOrEventsUrl}/events`;
@@ -274,19 +291,14 @@ export function getVerificationEventsUrl(requestIdOrEventsUrl: string): string {
 /* ---------- POST /api/verify-image ---------- */
 
 export interface VerifyImageParams {
-  /** Up to 5 images of the same transaction. 5 MB base64 each. */
   images?: Array<{ imageBase64: string }>;
-  /** Single-image shorthand. */
   imageBase64?: string;
   waitMs?: number;
   idempotencyKey?: string;
+  expect?: VerifyExpect;
   retry?: RetryOptions;
 }
 
-/**
- * Screenshot → AI detector → chains into /api/verify.
- * The trusted receipt is at `upstream.result.receipt`; `receipt` is only detector output.
- */
 export async function verifyImage(
   params: VerifyImageParams,
 ): Promise<VerifyImageResult> {
@@ -294,6 +306,7 @@ export async function verifyImage(
   if (params.images) body.images = params.images;
   if (params.imageBase64) body.imageBase64 = params.imageBase64;
   if (params.waitMs !== undefined) body.waitMs = Math.min(params.waitMs, 30_000);
+  if (params.expect) body.expect = params.expect;
 
   if (!params.images && !params.imageBase64) {
     throw new Error("verifyImage: pass either `images` or `imageBase64`");
@@ -314,7 +327,7 @@ export async function verifyImage(
   }, params.retry ?? {});
 }
 
-/* ---------- Health / status (no key required) ---------- */
+/* ---------- Health / status ---------- */
 
 export async function healthCheck(): Promise<{ ok: boolean; ts: string }> {
   const res = await fetch(`${BASE_URL}/api/verify`);

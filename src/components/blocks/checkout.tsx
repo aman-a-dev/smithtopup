@@ -1,12 +1,15 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import {
   IconAlertTriangle,
   IconCircleCheck,
   IconCopy,
+  IconLink,
+  IconMessage,
+  IconHash,
   IconReceipt,
   IconShieldCheck,
 } from "@tabler/icons-react";
@@ -16,8 +19,12 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { Separator } from "@/components/ui/separator";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "@/components/ui/toast";
-import { placeOrderWithVerifiedPayment } from "@/actions/user";
+import {
+  createPendingOrder,
+  submitReceiptAndFulfill,
+} from "@/actions/user";
 import { PAYMENTNAME, PAYMENTNUMBER } from "@/lib/constants";
 import { formatPrice, type Serialized } from "@/lib/utils";
 import type { ProductModel } from "@/generated/prisma/models";
@@ -25,19 +32,76 @@ import type { VerifiedPlayer } from "./verification-form";
 
 type Product = Serialized<ProductModel>;
 
+type PendingOrder = {
+  orderId: string;
+  reference: string;
+  totalAmountEtb: string;
+};
+
 interface CheckoutProps {
   product: Product;
   verified: VerifiedPlayer;
-  onSuccess: (result: { orderId: string; reference: string; warning?: boolean }) => void;
+  onSuccess: (result: {
+    orderId: string;
+    reference: string;
+    warning?: boolean;
+  }) => void;
 }
 
+type Mode = "message" | "url" | "text";
+
 export function Checkout({ product, verified, onSuccess }: CheckoutProps) {
-  const [receiptInput, setReceiptInput] = useState("");
+  // ── Pending order creation (once per mount) ──
+  const [pendingOrder, setPendingOrder] = useState<PendingOrder | null>(null);
+  const [creating, setCreating] = useState(true);
+  const [createError, setCreateError] = useState<string | null>(null);
+  const createdRef = useRef(false);
+
+  const createOrder = useCallback(async () => {
+    setCreating(true);
+    setCreateError(null);
+    try {
+      const result = await createPendingOrder({
+        productId: product.id,
+        quantity: verified.quantity,
+        requirements: verified.requirements,
+        playerName: verified.player.name,
+        playerRegion: verified.player.region ?? undefined,
+      });
+      if (result.ok) setPendingOrder(result);
+      else setCreateError(result.error);
+    } catch {
+      setCreateError("Couldn't create order. Please try again.");
+    } finally {
+      setCreating(false);
+    }
+  }, [product.id, verified]);
+
+  useEffect(() => {
+    if (createdRef.current) return;
+    createdRef.current = true;
+    createOrder();
+  }, [createOrder]);
+
+  function retryCreate() {
+    createdRef.current = false;
+    createOrder();
+  }
+
+  // ── Receipt input ──
+  const [mode, setMode] = useState<Mode>("message");
+  const [messageInput, setMessageInput] = useState("");
+  const [urlInput, setUrlInput] = useState("");
+  const [textInput, setTextInput] = useState("");
+
   const [error, setError] = useState<string | null>(null);
   const [errorCode, setErrorCode] = useState<string | undefined>(undefined);
   const [isPending, startTransition] = useTransition();
 
-  const total = Number(product.sellPriceEtb) * verified.quantity;
+  const receiptInput =
+    mode === "message" ? messageInput : mode === "url" ? urlInput : textInput;
+
+  const total = pendingOrder ? Number(pendingOrder.totalAmountEtb) : 0;
 
   function copyToClipboard(value: string) {
     if (typeof navigator !== "undefined" && navigator.clipboard) {
@@ -53,36 +117,34 @@ export function Checkout({ product, verified, onSuccess }: CheckoutProps) {
     setError(null);
     setErrorCode(undefined);
 
+    if (!pendingOrder) {
+      setError("Order is not ready yet. Please wait.");
+      return;
+    }
     if (!receiptInput.trim()) {
-      setError("Please paste a receipt URL or reference.");
+      setError("Please paste your Telebirr message, receipt URL, or transaction number.");
       return;
     }
 
     startTransition(async () => {
-      // Loading toast — receipt verification can take up to ~30s.
       const loadingToastId = toast.add({
         type: "loading",
         title: "Verifying receipt",
-        description: "This can take up to 30 seconds — please don't close the drawer.",
+        description:
+          "This can take up to 30 seconds — please don't close the drawer.",
         timeout: 0,
       });
 
       try {
-        const result = await placeOrderWithVerifiedPayment({
-          productId: product.id,
-          quantity: verified.quantity,
-          requirements: verified.requirements,
+        const result = await submitReceiptAndFulfill({
+          orderId: pendingOrder.orderId,
           receiptInput: receiptInput.trim(),
-          playerName: verified.player.name,
-          playerRegion: verified.player.region ?? undefined,
         });
 
         if (!result.ok) {
           const isPendingResult = result.code === "PENDING";
-
           setError(result.error);
           setErrorCode(result.code);
-
           toast.add({
             type: isPendingResult ? "warning" : "error",
             title: isPendingResult ? "Still verifying" : "Couldn't place order",
@@ -118,8 +180,41 @@ export function Checkout({ product, verified, onSuccess }: CheckoutProps) {
 
   const isPendingError = errorCode === "PENDING";
 
+  // ── Pending order creation states ──
+  if (creating) {
+    return (
+      <div className="flex flex-col items-center justify-center gap-3 px-4 py-12">
+        <Spinner className="size-6 text-primary" />
+        <p className="text-sm text-muted-foreground">Creating your order…</p>
+      </div>
+    );
+  }
+
+  if (createError || !pendingOrder) {
+    return (
+      <div className="space-y-4 px-4 pb-2">
+        <Alert variant="destructive">
+          <IconAlertTriangle />
+          <AlertTitle>Couldn&apos;t start checkout</AlertTitle>
+          <AlertDescription>{createError ?? "Order not available."}</AlertDescription>
+        </Alert>
+        <Button type="button" onClick={retryCreate} className="w-full">
+          Try again
+        </Button>
+      </div>
+    );
+  }
+
   return (
     <form onSubmit={handleSubmit} className="space-y-4 px-4 pb-2">
+      {/* ── Order reference ── */}
+      <div className="flex items-center justify-between rounded-lg border bg-muted/30 px-3 py-2 text-xs">
+        <span className="text-muted-foreground">Order</span>
+        <span className="font-mono font-medium">
+          {pendingOrder.reference}
+        </span>
+      </div>
+
       {/* ── Player confirmation ── */}
       <div className="rounded-lg border bg-muted/30 p-3 text-sm">
         <div className="flex items-center gap-2">
@@ -161,7 +256,6 @@ export function Checkout({ product, verified, onSuccess }: CheckoutProps) {
       </div>
 
       <div className="overflow-hidden rounded-lg border bg-muted">
-        {/* Guide GIF — place file at public/pay.gif */}
         <Image
           src="/pay.gif"
           alt="How to pay"
@@ -174,21 +268,66 @@ export function Checkout({ product, verified, onSuccess }: CheckoutProps) {
 
       <Separator />
 
-      {/* ── Receipt ── */}
-      <div className="space-y-1.5">
+      {/* ── Receipt input: 3 tabs ── */}
+      <div className="space-y-2">
         <label className="text-xs font-medium text-muted-foreground">
-          Paste receipt URL or reference
+          Submit your payment
         </label>
-        <Input
-          placeholder="https://transactioninfo.ethiotelecom.et/receipt/… or DJ89JLJOR9"
-          value={receiptInput}
-          onChange={(e) => setReceiptInput(e.target.value)}
-          disabled={isPending}
-        />
-        <p className="text-[11px] text-muted-foreground">
-          Paste the Telebirr receipt URL from your SMS, or just the
-          transaction number (8–14 letters/digits).
-        </p>
+
+        <Tabs value={mode} onValueChange={(v) => setMode(v as Mode)}>
+          <TabsList className="grid w-full grid-cols-3">
+            <TabsTrigger value="message" className="gap-1.5">
+              <IconMessage className="size-3.5" />
+              Message
+            </TabsTrigger>
+            <TabsTrigger value="url" className="gap-1.5">
+              <IconLink className="size-3.5" />
+              URL
+            </TabsTrigger>
+            <TabsTrigger value="text" className="gap-1.5">
+              <IconHash className="size-3.5" />
+              Text
+            </TabsTrigger>
+          </TabsList>
+
+          <TabsContent value="message" className="mt-3">
+            <textarea
+              value={messageInput}
+              onChange={(e) => setMessageInput(e.target.value)}
+              disabled={isPending}
+              rows={5}
+              placeholder="Dear Amanuel, You have transferred ETB 600.00 to … Your transaction number is DL342PWLIQ. … click this link: https://transactioninfo.ethiotelecom.et/receipt/DL342PWLIQ."
+              className="flex min-h-24 w-full resize-y rounded-lg border border-input bg-background px-3 py-2 text-sm shadow-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+            />
+            <p className="mt-1.5 text-[11px] text-muted-foreground">
+              Paste the full SMS from Telebirr. We&apos;ll find the receipt link.
+            </p>
+          </TabsContent>
+
+          <TabsContent value="url" className="mt-3">
+            <Input
+              value={urlInput}
+              onChange={(e) => setUrlInput(e.target.value)}
+              disabled={isPending}
+              placeholder="https://transactioninfo.ethiotelecom.et/receipt/DL342PWLIQ"
+            />
+            <p className="mt-1.5 text-[11px] text-muted-foreground">
+              Paste the receipt link exactly as it appears.
+            </p>
+          </TabsContent>
+
+          <TabsContent value="text" className="mt-3">
+            <Input
+              value={textInput}
+              onChange={(e) => setTextInput(e.target.value)}
+              disabled={isPending}
+              placeholder="DL342PWLIQ"
+            />
+            <p className="mt-1.5 text-[11px] text-muted-foreground">
+              Paste only the transaction number (letters and digits).
+            </p>
+          </TabsContent>
+        </Tabs>
       </div>
 
       {error ? (
@@ -209,7 +348,11 @@ export function Checkout({ product, verified, onSuccess }: CheckoutProps) {
         )
       ) : null}
 
-      <Button type="submit" disabled={isPending} className="w-full">
+      <Button
+        type="submit"
+        disabled={isPending || !receiptInput.trim()}
+        className="w-full"
+      >
         {isPending ? (
           <>
             <Spinner className="size-4" />
@@ -232,7 +375,7 @@ export function Checkout({ product, verified, onSuccess }: CheckoutProps) {
 }
 
 // ─────────────────────────────────────────────
-// Success state (shown inside the same drawer)
+// Success state
 // ─────────────────────────────────────────────
 
 export function CheckoutSuccess({

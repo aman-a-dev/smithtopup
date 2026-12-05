@@ -5,15 +5,21 @@ import { getUser } from "@/lib/auth/get-user";
 import { serializeDecimals } from "@/lib/utils";
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   verifyReceipt,
   getVerificationStatus,
   LinksEtError,
   type Receipt,
   type VerifySuccess,
+  type VerificationStatusResponse,
 } from "@/lib/payment";
-import { validatePlayer, createOrder as createShopOrder } from "@/lib/shop2topup";
+import {
+  validatePlayer,
+  createOrder as createShopOrder,
+  type OrderItem as ShopOrder,
+} from "@/lib/shop2topup";
+import { PAYMENTNAME, PAYMENTNUMBER } from "@/lib/constants";
 
 // ─────────────────────────────────────────────
 // Shared helpers
@@ -380,7 +386,530 @@ function mapShopError(err: unknown): string {
 }
 
 // ─────────────────────────────────────────────
-// Step 2 — verify receipt + place order
+// Step 2a — create a pending order (before payment)
+// ─────────────────────────────────────────────
+
+const createPendingOrderSchema = z.object({
+  productId: z.string().min(1),
+  quantity: z.number().int().min(1).max(99),
+  requirements: z.record(z.string(), z.string().min(1)),
+  playerName: z.string().optional(),
+  playerRegion: z.string().optional(),
+});
+
+export type CreatePendingOrderResult =
+  | { ok: true; orderId: string; reference: string; totalAmountEtb: string }
+  | { ok: false; error: string };
+
+function extractPlayerFields(requirements: Record<string, string>) {
+  const primaryIdKey =
+    Object.keys(requirements).find((k) =>
+      ["player_id", "uid", "id"].includes(k.toLowerCase()),
+    ) ?? Object.keys(requirements)[0];
+
+  const playerId = primaryIdKey
+    ? String(requirements[primaryIdKey]).trim()
+    : null;
+  const serverId =
+    requirements.server ??
+    requirements.zone_id ??
+    requirements.region ??
+    null;
+
+  return { playerId, serverId };
+}
+
+/**
+ * Creates an Order with status AWAITING_PAYMENT and its OrderItem.
+ * No Payment yet — that is created only after the receipt verifies.
+ * The providerOrderId is generated and persisted here so the eventual
+ * POST /orders/create call is idempotent by that key.
+ */
+export async function createPendingOrder(
+  input: z.infer<typeof createPendingOrderSchema>,
+): Promise<CreatePendingOrderResult> {
+  const user = await requireUserSession();
+
+  const parsed = createPendingOrderSchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      error: parsed.error.issues[0]?.message ?? "Invalid input.",
+    };
+  }
+  const { productId, quantity, requirements } = parsed.data;
+
+  const product = await prisma.product.findFirst({
+    where: { id: productId, isActive: true, inStock: true },
+    include: { category: { include: { bigCategory: true } } },
+  });
+  if (!product) return { ok: false, error: "Product unavailable." };
+  if (!product.providerItemId) {
+    return { ok: false, error: "This product cannot be fulfilled online." };
+  }
+
+  const totalAmount = product.sellPriceEtb.mul(quantity);
+  const { playerId, serverId } = extractPlayerFields(requirements);
+
+  const orderReference = `ORD-${Date.now().toString(36).toUpperCase()}-${Math.random()
+    .toString(36)
+    .slice(2, 6)
+    .toUpperCase()}`;
+  const providerOrderId = randomUUID();
+
+  try {
+    const order = await prisma.order.create({
+      data: {
+        reference: orderReference,
+        userId: user.id,
+        status: "AWAITING_PAYMENT",
+        totalAmountEtb: totalAmount,
+        items: {
+          create: {
+            productId: product.id,
+            productName: product.name,
+            categoryName: product.category.name,
+            bigCategoryName: product.category.bigCategory.name,
+            playerId,
+            serverId,
+            requirements,
+            playerName: parsed.data.playerName ?? null,
+            playerRegion: parsed.data.playerRegion ?? null,
+            quantity,
+            unitPriceEtb: product.sellPriceEtb,
+            providerOrderId,
+            expectedUnitPriceUsd: product.providerPriceUsd ?? null,
+          },
+        },
+      },
+    });
+
+    return {
+      ok: true,
+      orderId: order.id,
+      reference: order.reference,
+      totalAmountEtb: order.totalAmountEtb.toString(),
+    };
+  } catch {
+    return { ok: false, error: "Couldn't create order. Please try again." };
+  }
+}
+
+// ─────────────────────────────────────────────
+// Step 2b — submit receipt, verify against pending order, then fulfil
+// ─────────────────────────────────────────────
+
+const submitReceiptSchema = z.object({
+  orderId: z.string().min(1),
+  receiptInput: z
+    .string()
+    .min(1, "Paste your Telebirr message, receipt URL, or transaction number."),
+});
+
+export type SubmitReceiptResult =
+  | {
+    ok: true;
+    orderId: string;
+    reference: string;
+    warning?: "REVIEW";
+  }
+  | { ok: false; error: string; code?: string };
+
+/**
+ * Pulls the receipt reference (and canonical URL, if a URL is present) out
+ * of any of these three inputs without relying on the SMS wording:
+ *
+ *  1. Full SMS text — we scan for the Telebirr host anywhere in the string,
+ *     then read `/receipt/<CODE>`.
+ *  2. A bare URL — same extraction.
+ *  3. A bare reference like `DL342PWLIQ`.
+ *
+ * Returns `null` when no receipt-like token is present.
+ */
+function extractReceiptFromAnyInput(
+  raw: string,
+): { reference: string; url?: string } | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+
+  const hostIdx = trimmed.toLowerCase().indexOf(TELEBIRR_HOST);
+  if (hostIdx !== -1) {
+    const afterHost = trimmed.slice(hostIdx + TELEBIRR_HOST.length);
+    const m = afterHost.match(/\/receipt\/([A-Za-z0-9]+)/i);
+    if (!m) return null;
+    const reference = m[1].toUpperCase();
+    return {
+      reference,
+      url: `https://${TELEBIRR_HOST}/receipt/${reference}`,
+    };
+  }
+
+  // Bare reference (the whole input is a token).
+  if (/^[A-Za-z0-9]{6,32}$/.test(trimmed)) {
+    return { reference: trimmed.toUpperCase() };
+  }
+
+  return null;
+}
+
+/**
+ * Verifies the receipt via links.et with `expect`, then, on success,
+ * creates the Payment + marks the order PAID, and submits the provider
+ * order to shop2topup.
+ *
+ * The three checks the flow requires (amount ≥ price×qty, correct receiver,
+ * receipt not used before) are all done by links.et via `expect` +
+ * `history.checkedBefore`; we additionally enforce uniqueness with the
+ * DB-level `Payment.receiptReference` constraint.
+ */
+export async function submitReceiptAndFulfill(
+  input: z.infer<typeof submitReceiptSchema>,
+): Promise<SubmitReceiptResult> {
+  const user = await requireUserSession();
+
+  const parsed = submitReceiptSchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      error: parsed.error.issues[0]?.message ?? "Invalid input.",
+    };
+  }
+  const { orderId, receiptInput } = parsed.data;
+
+  // ── Load the pending order ──
+  const order = await prisma.order.findFirst({
+    where: { id: orderId, userId: user.id },
+    include: {
+      items: {
+        include: {
+          product: {
+            include: { category: { include: { bigCategory: true } } },
+          },
+        },
+      },
+      payment: true,
+    },
+  });
+
+  if (!order) return { ok: false, error: "Order not found." };
+
+  // Idempotent replay: already has a payment attached.
+  if (order.payment) {
+    return {
+      ok: true,
+      orderId: order.id,
+      reference: order.reference,
+      warning: order.status === "MANUAL_REVIEW" ? "REVIEW" : undefined,
+    };
+  }
+  if (order.status !== "AWAITING_PAYMENT") {
+    return { ok: false, error: "This order is no longer awaiting payment." };
+  }
+  if (order.items.length !== 1) {
+    return {
+      ok: false,
+      error: "This order cannot be fulfilled automatically.",
+    };
+  }
+
+  const item = order.items[0]!;
+  const product = item.product;
+  if (!product.providerItemId) {
+    return { ok: false, error: "This product cannot be fulfilled online." };
+  }
+  if (!item.providerOrderId) {
+    return {
+      ok: false,
+      error: "Order is missing provider id. Please contact support.",
+    };
+  }
+
+  const totalNum = Number(order.totalAmountEtb);
+
+  // ── Extract the receipt ──
+  const extracted = extractReceiptFromAnyInput(receiptInput);
+  if (!extracted) {
+    return {
+      ok: false,
+      error:
+        "Couldn't find a Telebirr receipt in what you pasted. " +
+        "Paste the full SMS, the receipt link, or the transaction number.",
+    };
+  }
+
+  // Fast duplicate check in our own DB (before spending a links.et call).
+  const existing = await prisma.payment.findUnique({
+    where: { receiptReference: extracted.reference },
+  });
+  if (existing) {
+    return { ok: false, error: "This receipt has already been used." };
+  }
+
+  // Stable idempotency key — same receipt always maps to the same key,
+  // so a retry with the same receipt replays the same links.et request.
+  const idempotencyKey = `receipt-${createHash("sha256")
+    .update(extracted.reference)
+    .digest("hex")
+    .slice(0, 32)}`;
+
+  let verifyResult: Awaited<ReturnType<typeof verifyReceipt>>;
+  try {
+    verifyResult = await verifyReceipt({
+      ...(extracted.url
+        ? { url: extracted.url }
+        : { reference: extracted.reference }),
+      waitMs: 20_000,
+      idempotencyKey,
+      expect: {
+        receiverAccount: PAYMENTNUMBER,
+        receiverName: PAYMENTNAME,
+        amount: totalNum,
+      },
+    });
+  } catch (err) {
+    if (err instanceof LinksEtError) {
+      return { ok: false, error: mapLinksError(err), code: err.code };
+    }
+    return { ok: false, error: "Couldn't verify receipt. Try again." };
+  }
+
+  // ── Handle 202 (still processing) by polling inline ──
+  let success: VerifySuccess;
+  if ("processingStatus" in verifyResult) {
+    let polled: VerificationStatusResponse | null;
+    try {
+      polled = await pollVerification(verifyResult.requestId, 25_000);
+    } catch (err) {
+      if (err instanceof LinksEtError) {
+        return { ok: false, error: mapLinksError(err), code: err.code };
+      }
+      return {
+        ok: false,
+        code: "PENDING",
+        error:
+          "Verification is taking longer than expected. Please try again in " +
+          "a minute with the same receipt.",
+      };
+    }
+
+    if (!polled) {
+      return {
+        ok: false,
+        code: "PENDING",
+        error:
+          "Your receipt is still being verified by the bank. This usually " +
+          "takes under a minute — please wait a moment and try again with " +
+          "the same receipt (nothing has been charged yet).",
+      };
+    }
+    if (polled.ok === false) {
+      return {
+        ok: false,
+        error:
+          "Receipt verification failed. Please check the receipt and try again.",
+      };
+    }
+    success = polled;
+  } else {
+    success = verifyResult;
+  }
+
+  // ── The three checks ──
+
+  // 1. Duplicate (links.et history — catches receipts used by other keys too)
+  if (success.history?.checkedBefore) {
+    return { ok: false, error: "This receipt has already been used." };
+  }
+
+  // 2. Receiver (account + name must match what we send as `expect`)
+  const receiver = success.receiverCheck;
+  if (!receiver || receiver.match !== true) {
+    return {
+      ok: false,
+      error:
+        `This receipt was not paid to the correct account. ` +
+        `Please pay to ${PAYMENTNUMBER} (${PAYMENTNAME}) and try again.`,
+    };
+  }
+
+  // 3. Amount (must not be less than the expected total)
+  const amount = success.amountCheck;
+  if (!amount || amount.result === null) {
+    return {
+      ok: false,
+      error:
+        "We couldn't confirm the amount on this receipt. " +
+        "Please try again or contact support.",
+    };
+  }
+  if (amount.result === "under") {
+    return {
+      ok: false,
+      error:
+        `Receipt is for ${amount.paid?.toFixed(2) ?? "less"} ETB, ` +
+        `but ${totalNum.toFixed(2)} ETB is required.`,
+    };
+  }
+
+  // ── Payment verified — persist + mark PAID atomically ──
+  try {
+    await prisma.$transaction([
+      prisma.payment.create({
+        data: {
+          orderId: order.id,
+          amountEtb: order.totalAmountEtb,
+          receiptReference: extracted.reference,
+          status: "VERIFIED",
+          verifiedAt: new Date(),
+          providerRaw: success.receipt as unknown as object,
+        },
+      }),
+      prisma.order.update({
+        where: { id: order.id },
+        data: { status: "PAID" },
+      }),
+    ]);
+  } catch (err) {
+    const code = (err as { code?: string })?.code;
+    const msg = err instanceof Error ? err.message : "";
+    if (code === "P2002" || msg.includes("receiptReference")) {
+      return { ok: false, error: "This receipt has already been used." };
+    }
+    return { ok: false, error: "Couldn't save payment. Please try again." };
+  }
+
+  // ── Submit to shop2topup ──
+  try {
+    const providerResponse = await createShopOrder({
+      order_id: item.providerOrderId,
+      sub_category_id: product.providerItemId,
+      quantity: item.quantity,
+      requirements: (item.requirements as Record<string, string>) ?? {},
+      expected_unit_price: item.expectedUnitPriceUsd?.toString(),
+    });
+
+    const providerOrder = (
+      providerResponse as unknown as { order?: ShopOrder }
+    ).order;
+
+    const chargedAmountStr = providerOrder?.charged_amount ?? undefined;
+    const unitPriceStr = (() => {
+      if (!providerOrder?.charged_amount || !item.quantity) return undefined;
+      const n = Number(providerOrder.charged_amount) / item.quantity;
+      return Number.isFinite(n) ? n.toFixed(6) : undefined;
+    })();
+
+    const providerStatus = providerOrder?.status;
+
+    if (providerStatus === "completed") {
+      await prisma.orderItem.update({
+        where: { id: item.id },
+        data: {
+          providerStatus: "COMPLETED",
+          providerChargedUsd: chargedAmountStr,
+          providerUnitPriceUsd: unitPriceStr,
+          providerResponse: (providerOrder as object) ?? undefined,
+        },
+      });
+      await prisma.order.update({
+        where: { id: order.id },
+        data: { status: "COMPLETED" },
+      });
+
+      if (providerOrder?.vouchers?.length) {
+        await prisma.voucherCode.createMany({
+          data: providerOrder.vouchers.map((v) => ({
+            orderItemId: item.id,
+            code: v.code,
+            serialNumber: v.serial_number ?? null,
+            expiryDate: v.expiry_date ? new Date(v.expiry_date) : null,
+            deliveredAt: new Date(),
+          })),
+          skipDuplicates: true,
+        });
+      }
+    } else if (providerStatus === "refunded") {
+      await prisma.orderItem.update({
+        where: { id: item.id },
+        data: {
+          providerStatus: "REFUNDED",
+          providerChargedUsd: chargedAmountStr,
+          providerResponse: (providerOrder as object) ?? undefined,
+        },
+      });
+      await prisma.order.update({
+        where: { id: order.id },
+        data: { status: "REFUNDED" },
+      });
+    } else if (providerStatus === "partial") {
+      await prisma.orderItem.update({
+        where: { id: item.id },
+        data: {
+          providerStatus: "PARTIAL",
+          providerChargedUsd: chargedAmountStr,
+          providerResponse: (providerOrder as object) ?? undefined,
+        },
+      });
+      await prisma.order.update({
+        where: { id: order.id },
+        data: { status: "PARTIALLY_REFUNDED" },
+      });
+    } else {
+      // pending or unknown — reconciler picks it up from `providerStatus: PENDING`
+      await prisma.orderItem.update({
+        where: { id: item.id },
+        data: {
+          providerStatus: "PENDING",
+          providerChargedUsd: chargedAmountStr,
+          providerUnitPriceUsd: unitPriceStr,
+          providerResponse: (providerOrder as object) ?? undefined,
+        },
+      });
+      await prisma.order.update({
+        where: { id: order.id },
+        data: { status: "PROCESSING" },
+      });
+    }
+
+    revalidatePath("/orders");
+    revalidatePath("/payments");
+    return { ok: true, orderId: order.id, reference: order.reference };
+  } catch (err) {
+    // Payment is captured but provider failed. Hand off to admin review.
+    await prisma.order.update({
+      where: { id: order.id },
+      data: { status: "MANUAL_REVIEW" },
+    });
+    await prisma.orderItem.update({
+      where: { id: item.id },
+      data: {
+        providerResponse: { error: String(err) } as unknown as object,
+      },
+    });
+
+    console.error("[shop2topup] provider order creation failed", {
+      orderId: order.id,
+      reference: order.reference,
+      providerOrderId: item.providerOrderId,
+      error: err,
+    });
+
+    revalidatePath("/orders");
+    revalidatePath("/payments");
+    revalidatePath("/admin/orders");
+    return {
+      ok: true,
+      orderId: order.id,
+      reference: order.reference,
+      warning: "REVIEW",
+    };
+  }
+}
+
+// ─────────────────────────────────────────────
+// DEPRECATED — Step 2 (atomic create + verify)
+// Kept for the bot flows that still call it. Once the bot migrates to
+// createPendingOrder + submitReceiptAndFulfill, delete this entirely.
 // ─────────────────────────────────────────────
 
 const placeOrderSchema = z.object({
@@ -417,7 +946,6 @@ export async function placeOrderWithVerifiedPayment(
   }
   const { productId, quantity, requirements, receiptInput } = parsed.data;
 
-  // ── Load product ──
   const product = await prisma.product.findFirst({
     where: { id: productId, isActive: true, inStock: true },
     include: { category: { include: { bigCategory: true } } },
@@ -430,7 +958,6 @@ export async function placeOrderWithVerifiedPayment(
   const totalAmount = product.sellPriceEtb.mul(quantity);
   const totalNum = Number(totalAmount);
 
-  // ── Verify receipt via links.et (Telebirr only) ──
   const normalised = normaliseReceiptInput(receiptInput);
   if (!normalised) {
     return {
@@ -442,8 +969,6 @@ export async function placeOrderWithVerifiedPayment(
     };
   }
 
-  // Stable idempotency key so a retry with the same receipt replays the
-  // same links.et request (same requestId → no wasted quota).
   const idempotencyKey = `receipt-${createHash("sha256")
     .update(
       normalised.kind === "url" ? normalised.url : normalised.reference,
@@ -456,7 +981,11 @@ export async function placeOrderWithVerifiedPayment(
     verifyResult = await verifyReceipt(
       normalised.kind === "url"
         ? { url: normalised.url, waitMs: 20_000, idempotencyKey }
-        : { reference: normalised.reference, waitMs: 20_000, idempotencyKey },
+        : {
+          reference: normalised.reference,
+          waitMs: 20_000,
+          idempotencyKey,
+        },
     );
   } catch (err) {
     if (err instanceof LinksEtError) {
@@ -465,11 +994,10 @@ export async function placeOrderWithVerifiedPayment(
     return { ok: false, error: "Couldn't verify receipt. Try again." };
   }
 
-  // ── 202: keep polling inline before giving up ──
   if ("processingStatus" in verifyResult) {
     try {
       const polled = await pollVerification(verifyResult.requestId, 25_000);
-      if (!polled) {
+      if (!polled || polled.ok === false) {
         return {
           ok: false,
           code: "PENDING",
@@ -494,7 +1022,6 @@ export async function placeOrderWithVerifiedPayment(
     }
   }
 
-  // ── Extract amount + reference ──
   const extracted = extractReceipt(verifyResult.receipt);
   if (!extracted) {
     return {
@@ -510,7 +1037,6 @@ export async function placeOrderWithVerifiedPayment(
     };
   }
 
-  // ── Check duplicate ──
   const existing = await prisma.payment.findUnique({
     where: { receiptReference: extracted.reference },
   });
@@ -518,27 +1044,14 @@ export async function placeOrderWithVerifiedPayment(
     return { ok: false, error: "This receipt has already been used." };
   }
 
-  // ── Extract player info for database record ──
-  const primaryIdKey =
-    Object.keys(requirements).find((k) =>
-      ["player_id", "uid", "id"].includes(k.toLowerCase()),
-    ) ?? Object.keys(requirements)[0];
+  const { playerId: playerIdVal, serverId: serverIdVal } =
+    extractPlayerFields(requirements);
 
-  const playerIdVal = primaryIdKey
-    ? String(requirements[primaryIdKey]).trim()
-    : null;
-  const serverIdVal =
-    requirements.server ??
-    requirements.zone_id ??
-    requirements.region ??
-    null;
-
-  // ── Create order + payment (local) ──
   const orderReference = `ORD-${Date.now().toString(36).toUpperCase()}-${Math.random()
     .toString(36)
     .slice(2, 6)
     .toUpperCase()}`;
-  const providerOrderId = crypto.randomUUID();
+  const providerOrderId = randomUUID();
 
   let order: { id: string; reference: string; itemId: string };
   try {
@@ -595,7 +1108,6 @@ export async function placeOrderWithVerifiedPayment(
     return { ok: false, error: "Couldn't create order. Please try again." };
   }
 
-  // ── Create provider order (outside transaction — idempotent by providerOrderId) ──
   try {
     const providerResponse = await createShopOrder({
       order_id: providerOrderId,
@@ -615,7 +1127,6 @@ export async function placeOrderWithVerifiedPayment(
         providerResponse: (providerOrder as object) ?? undefined,
       },
     });
-
     await prisma.order.update({
       where: { id: order.id },
       data: { status: "PROCESSING" },
@@ -625,9 +1136,6 @@ export async function placeOrderWithVerifiedPayment(
     revalidatePath("/payments");
     return { ok: true, orderId: order.id, reference: order.reference };
   } catch (err) {
-    // Provider failed after payment was captured — mark for manual review.
-    // The webhook or a manual reconciler will retry with the same
-    // providerOrderId (which is persisted as the idempotency key).
     await prisma.order.update({
       where: { id: order.id },
       data: { status: "MANUAL_REVIEW" },
@@ -668,24 +1176,14 @@ type NormalisedReceipt =
   | { kind: "reference"; reference: string };
 
 /**
- * Accepts exactly the two shapes Telebirr users will paste:
- *
- *  1. Full URL   → https://transactioninfo.ethiotelecom.et/receipt/DJ89JLJOR9
- *  2. Bare ref   → DJ89JLJOR9
- *
- * Also tolerates:
- *  - URLs without the `https://` prefix (common when copying from SMS)
- *  - Surrounding whitespace
- *  - Trailing slashes on the URL
- *
- * Returns `null` for anything else — including non-Telebirr URLs — so the
- * caller can surface a clear message *before* burning a links.et call.
+ * Legacy strict normaliser used only by the deprecated path. The new
+ * `submitReceiptAndFulfill` uses `extractReceiptFromAnyInput` above, which
+ * also accepts the full SMS text.
  */
 function normaliseReceiptInput(raw: string): NormalisedReceipt | null {
   const trimmed = raw.trim();
   if (!trimmed) return null;
 
-  // Already a URL with protocol — must be a Telebirr receipt URL.
   if (/^https?:\/\//i.test(trimmed)) {
     const match = trimmed.match(TELEBIRR_URL_RE);
     if (match) {
@@ -697,7 +1195,6 @@ function normaliseReceiptInput(raw: string): NormalisedReceipt | null {
     return null;
   }
 
-  // URL without protocol: `transactioninfo.ethiotelecom.et/receipt/ABC12345`
   const noProto = trimmed.replace(/^\/+/, "");
   if (noProto.toLowerCase().startsWith(`${TELEBIRR_HOST}/`)) {
     const withProto = `https://${noProto}`;
@@ -711,7 +1208,6 @@ function normaliseReceiptInput(raw: string): NormalisedReceipt | null {
     return null;
   }
 
-  // Bare Telebirr reference
   if (TELEBIRR_REF_RE.test(trimmed)) {
     return { kind: "reference", reference: trimmed.toUpperCase() };
   }
@@ -721,7 +1217,8 @@ function normaliseReceiptInput(raw: string): NormalisedReceipt | null {
 
 /**
  * After a 202, poll `GET /api/verify/{requestId}` until it resolves or the
- * budget runs out. Returns the resolved receipt on success, `null` on timeout.
+ * budget runs out. Returns the resolved status (success or explicit failure)
+ * or `null` on timeout.
  *
  * Hard errors (invalid requestId, revoked key) are re-thrown so the caller
  * can map them the same way it maps errors from `verifyReceipt`.
@@ -729,7 +1226,7 @@ function normaliseReceiptInput(raw: string): NormalisedReceipt | null {
 async function pollVerification(
   requestId: string,
   budgetMs: number,
-): Promise<VerifySuccess | null> {
+): Promise<VerificationStatusResponse | null> {
   const interval = 3_000;
   const deadline = Date.now() + budgetMs;
 
@@ -737,25 +1234,13 @@ async function pollVerification(
     await new Promise((r) => setTimeout(r, interval));
 
     try {
-      const raw = (await getVerificationStatus(requestId)) as unknown as Record<
-        string,
-        unknown
-      >;
+      const raw = await getVerificationStatus(requestId);
 
-      // Resolved: same success envelope shape as the POST response
-      if (raw.ok === true && raw.receipt) {
-        return raw as unknown as VerifySuccess;
-      }
-
-      // Still queued at links.et — keep polling
+      if (raw.ok === false) return raw;
+      if (raw.ok === true && "receipt" in raw && raw.receipt) return raw;
       if (raw.processingStatus === "queued") continue;
-
-      // Unknown shape — keep polling until the deadline
     } catch (err) {
-      if (err instanceof LinksEtError && !err.retryable) {
-        // Hard error (invalid requestId, revoked key, etc.)
-        throw err;
-      }
+      if (err instanceof LinksEtError && !err.retryable) throw err;
       // Network blip or retryable links.et hiccup — keep polling
     }
   }
@@ -769,6 +1254,10 @@ function mapLinksError(err: LinksEtError): string {
     case "revoked_key":
     case "missing_key":
       return "Payment verification is unavailable. Please contact support.";
+    case "invalid_request":
+      return "Payment verification request was rejected. Please contact support.";
+    case "not_found":
+      return "Verification session expired. Please try again.";
     case "not_an_image":
       return "That doesn't look like a receipt image.";
     case "quota_exceeded":
@@ -789,36 +1278,27 @@ function mapLinksError(err: LinksEtError): string {
 }
 
 /**
- * Extracts a numeric ETB amount and a stable reference string from a
- * links.et `Receipt` payload.
- *
- * Telebirr's HTML scraper returns camelCase (`receiptNo`, `totalAmount`,
- * `transactionNumber`); JSON sources use snake_case. Nested shapes like
- * `transaction.total` are also supported. References are uppercased so
- * duplicate detection is case-insensitive across the two input styles
- * (URL vs. bare reference).
+ * Legacy helper — parses the `Receipt` object for amount/reference. Only
+ * used by the deprecated `placeOrderWithVerifiedPayment`. The new flow
+ * relies on `expect` + `history.checkedBefore` returned by links.et.
  */
 function extractReceipt(
   receipt: Receipt,
 ): { amount: number; reference: string } | null {
   const r = receipt as Record<string, unknown>;
 
-  // ── amount ──────────────────────────────────────────────────────────
   const amountCandidates = [
-    // snake_case
     "amount",
     "total_amount",
     "transaction_amount",
     "transferred_amount",
     "paid_amount",
     "value",
-    // camelCase (telebirr-html, some CBE JSON)
     "totalAmount",
     "transactionAmount",
     "transferredAmount",
     "paidAmount",
     "receiptAmount",
-    // nested shapes
     "transaction.total",
     "transaction.amount",
   ];
@@ -826,13 +1306,15 @@ function extractReceipt(
   let amount = NaN;
   for (const key of amountCandidates) {
     const v = key.includes(".")
-      ? key.split(".").reduce<unknown>(
-        (acc, part) =>
-          acc && typeof acc === "object"
-            ? (acc as Record<string, unknown>)[part]
-            : undefined,
-        r,
-      )
+      ? key
+        .split(".")
+        .reduce<unknown>(
+          (acc, part) =>
+            acc && typeof acc === "object"
+              ? (acc as Record<string, unknown>)[part]
+              : undefined,
+          r,
+        )
       : r[key];
 
     if (typeof v === "number" && Number.isFinite(v) && v > 0) {
@@ -848,9 +1330,7 @@ function extractReceipt(
     }
   }
 
-  // ── reference ───────────────────────────────────────────────────────
   const referenceCandidates = [
-    // snake_case
     "transaction_reference",
     "transaction_id",
     "transaction_number",
@@ -862,7 +1342,6 @@ function extractReceipt(
     "txn_id",
     "txn_ref",
     "id",
-    // camelCase (telebirr-html)
     "transactionReference",
     "transactionId",
     "transactionNumber",
