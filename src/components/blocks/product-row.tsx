@@ -237,7 +237,6 @@
 //     </>
 //   );
 // }
-
 "use client";
 
 import { useState, useTransition } from "react";
@@ -249,7 +248,7 @@ import {
   IconCheck,
   IconUser,
   IconCreditCard,
-  IconSparkles,
+  IconX,
 } from "@tabler/icons-react";
 
 import {
@@ -268,6 +267,7 @@ import {
   DrawerDescription,
   DrawerHeader,
   DrawerTitle,
+  DrawerClose,
 } from "@/components/ui/drawer";
 import { toast } from "@/components/ui/toast";
 import { toggleFavorite } from "@/actions/user";
@@ -395,16 +395,17 @@ export function ProductRow({ product, isFavorite = false }: ProductRowProps) {
   } as const;
 
   const CurrentStepIcon = stepConfig[step].icon;
+  const currentStepIndex = ["verify", "checkout", "success"].indexOf(step);
 
   return (
     <>
       <Item
         variant="outline"
         size="sm"
-        className="group relative overflow-hidden rounded-xl border-border/60 bg-card shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-border hover:shadow-md hover:shadow-primary/5 focus-within:ring-2 focus-within:ring-primary/20 focus-within:ring-offset-2"
+        className="group relative overflow-hidden rounded-xl border-border/60 bg-card shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-md hover:shadow-primary/5 focus-within:ring-2 focus-within:ring-primary/20 focus-within:ring-offset-2"
       >
         {/* Subtle gradient overlay on hover */}
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-transparent via-transparent to-primary/[0.02] opacity-0 transition-opacity duration-300 group-hover:opacity-100" />
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-transparent via-transparent to-primary/[0.03] opacity-0 transition-opacity duration-300 group-hover:opacity-100" />
 
         <ItemMedia
           variant="image"
@@ -420,7 +421,7 @@ export function ProductRow({ product, isFavorite = false }: ProductRowProps) {
               className="size-full object-cover transition-transform duration-300 group-hover:scale-105"
             />
           ) : (
-            <div className="flex size-full items-center justify-center bg-gradient-to-br from-secondary to-secondary/80 text-lg">
+            <div className="flex size-full items-center justify-center bg-gradient-to-br from-primary/10 to-primary/5 text-lg">
               {icon}
             </div>
           )}
@@ -437,9 +438,9 @@ export function ProductRow({ product, isFavorite = false }: ProductRowProps) {
               {formatPrice(product.sellPriceEtb)}
             </span>
 
-            <span className="inline-flex items-center gap-1 rounded-full bg-secondary/80 px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-secondary/80 px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
               <span
-                className={`size-1.5 rounded-full ${isTopup ? "bg-emerald-500" : "bg-amber-500"
+                className={`size-1.5 rounded-full ${isTopup ? "bg-primary" : "bg-amber-500"
                   }`}
               />
               {isTopup ? "Direct Top-up" : "Voucher"}
@@ -456,12 +457,12 @@ export function ProductRow({ product, isFavorite = false }: ProductRowProps) {
             disabled={isPendingFavorite}
             aria-label={favorite ? "Remove from favourites" : "Add to favourites"}
             aria-pressed={favorite}
-            className="size-8 shrink-0 rounded-full transition-all hover:scale-105 active:scale-95 disabled:opacity-60"
+            className="size-8 shrink-0 rounded-full text-muted-foreground transition-all hover:scale-105 hover:bg-primary/10 hover:text-primary active:scale-95 disabled:opacity-60"
           >
             {isPendingFavorite ? (
               <Spinner className="size-4" />
             ) : favorite ? (
-              <IconHeartFilled className="size-4 text-destructive transition-transform" />
+              <IconHeartFilled className="size-4 text-primary transition-transform" />
             ) : (
               <IconHeart className="size-4 transition-transform" />
             )}
@@ -470,9 +471,8 @@ export function ProductRow({ product, isFavorite = false }: ProductRowProps) {
           <Button
             type="button"
             size="sm"
-            variant="secondary"
             onClick={openBuyFlow}
-            className="h-8 gap-1.5 rounded-full px-3 font-medium shadow-sm transition-all hover:shadow-md active:scale-[0.98]"
+            className="h-8 gap-1.5 rounded-full px-3 font-medium shadow-sm transition-all hover:shadow-md hover:shadow-primary/20 active:scale-[0.98]"
           >
             <IconShoppingBag className="size-3.5" />
             Buy
@@ -481,54 +481,58 @@ export function ProductRow({ product, isFavorite = false }: ProductRowProps) {
       </Item>
 
       <Drawer open={drawerOpen} onOpenChange={handleDrawerChange}>
-        <DrawerContent className="rounded-t-2xl border-t border-border/50">
+        <DrawerContent className="mx-auto flex max-h-[92dvh] w-full flex-col rounded-t-2xl border-t border-border/50 sm:max-h-[85dvh] sm:max-w-lg sm:rounded-2xl sm:border">
+          {/* Close button - visible on all sizes */}
+          <DrawerClose className="absolute right-4 top-4 z-10 rounded-full p-1.5 text-muted-foreground/60 transition-colors hover:bg-muted hover:text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20">
+            <IconX className="size-4" />
+            <span className="sr-only">Close</span>
+          </DrawerClose>
+
           {/* Progress indicator */}
-          <div className="mx-auto mt-2 flex w-full max-w-md items-center gap-1.5 px-6">
-            {(["verify", "checkout", "success"] as const).map(
-              (s, i, arr) => (
-                <div key={s} className="flex flex-1 items-center gap-1.5">
-                  <div
-                    className={`flex size-5 items-center justify-center rounded-full text-[10px] font-semibold transition-colors ${step === s
-                      ? "bg-primary text-primary-foreground"
-                      : arr.indexOf(step) > i
-                        ? "bg-primary/20 text-primary"
-                        : "bg-muted text-muted-foreground"
-                      }`}
-                  >
-                    {arr.indexOf(step) > i ? (
-                      <IconCheck className="size-3" />
-                    ) : (
-                      i + 1
-                    )}
-                  </div>
-                  {i < arr.length - 1 && (
-                    <div
-                      className={`h-0.5 flex-1 rounded-full transition-colors ${arr.indexOf(step) > i ? "bg-primary/30" : "bg-muted"
-                        }`}
-                    />
+          <div className="mx-auto mt-4 flex w-full max-w-md items-center gap-2 px-6 sm:mt-6">
+            {(["verify", "checkout", "success"] as const).map((s, i) => (
+              <div key={s} className="flex flex-1 items-center gap-2">
+                <div
+                  className={`flex size-6 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold transition-all duration-300 ${step === s
+                    ? "bg-primary text-primary-foreground shadow-sm shadow-primary/30"
+                    : currentStepIndex > i
+                      ? "bg-primary/20 text-primary"
+                      : "bg-muted text-muted-foreground"
+                    }`}
+                >
+                  {currentStepIndex > i ? (
+                    <IconCheck className="size-3" />
+                  ) : (
+                    i + 1
                   )}
                 </div>
-              ),
-            )}
+                {i < 2 && (
+                  <div
+                    className={`h-0.5 flex-1 rounded-full transition-colors duration-300 ${currentStepIndex > i ? "bg-primary/40" : "bg-muted"
+                      }`}
+                  />
+                )}
+              </div>
+            ))}
           </div>
 
-          <DrawerHeader className="space-y-2 border-b border-border/40 pb-4">
-            <div className="flex items-center gap-2.5">
-              <div className="flex size-9 items-center justify-center rounded-lg bg-primary/10">
-                <CurrentStepIcon className="size-4.5 text-primary" />
+          <DrawerHeader className="space-y-3 px-6 pb-4 pt-4 sm:pt-6">
+            <div className="flex items-center gap-3">
+              <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10">
+                <CurrentStepIcon className="size-5 text-primary" />
               </div>
-              <div className="space-y-0.5">
-                <DrawerTitle className="text-base font-semibold">
+              <div className="min-w-0 flex-1 space-y-0.5">
+                <DrawerTitle className="text-base font-semibold sm:text-lg">
                   {stepConfig[step].title}
                 </DrawerTitle>
-                <DrawerDescription className="text-xs">
+                <DrawerDescription className="text-xs sm:text-sm">
                   {stepConfig[step].description}
                 </DrawerDescription>
               </div>
             </div>
           </DrawerHeader>
 
-          <div className="flex-1 overflow-y-auto overscroll-contain px-6 py-4">
+          <div className="flex-1 overflow-y-auto overscroll-contain px-6 pb-6">
             {step === "verify" && (
               <VerificationForm product={product} onVerified={handleVerified} />
             )}
