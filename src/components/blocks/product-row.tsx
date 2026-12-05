@@ -440,7 +440,7 @@ export function ProductRow({ product, isFavorite = false }: ProductRowProps) {
             <br />
             <span className="inline-flex items-center gap-1.5 rounded-full bg-secondary/80 px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
               <span
-                className={`size-1.5 rounded-full ${isTopup ? "bg-primary" : "bg-red-300"
+                className={`size-1.5 rounded-full ${isTopup ? "bg-primary" : "bg-red-700"
                   }`}
               />
               {isTopup ? "Direct Top-up" : "Voucher"}
@@ -518,8 +518,8 @@ export function ProductRow({ product, isFavorite = false }: ProductRowProps) {
           </div>
 
           <DrawerHeader className="space-y-3 px-6 pb-4 pt-4 sm:pt-6">
-            <div className="flex items-center gap-3">
-              <div className="flex flex-col size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10">
+            <div className="flex flex-col items-center gap-3">
+              <div className="flex  size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10">
                 <CurrentStepIcon className="size-5 text-primary" />
               </div>
               <div className="min-w-0 flex-1 space-y-0.5">
