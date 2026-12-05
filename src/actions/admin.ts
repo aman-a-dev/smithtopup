@@ -5,7 +5,12 @@ import { requireAdmin } from "@/lib/auth/get-user";
 import { serializeDecimals } from "@/lib/utils";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { getAccount, type AccountInfo } from "@/lib/shop2topup";
+import {
+  getAccount,
+  getSubCategoryPrice,
+  type AccountInfo,
+  type PriceInfo,
+} from "@/lib/shop2topup";
 import { getStatus as getLinksEtStatus } from "@/lib/payment";
 import type {
   OrderStatus,
@@ -1268,4 +1273,147 @@ export async function getCatalogTree(): Promise<CatalogTreeData> {
     ) as unknown as AdminCategory[],
     products: serializeDecimals(productsRaw) as unknown as AdminProduct[],
   };
+}
+
+// ─────────────────────────────────────────────
+// Admin actions — dashboard quick buttons
+// ─────────────────────────────────────────────
+
+/**
+ * Deletes every order still in AWAITING_PAYMENT status. Cascades through
+ * OrderItem, Payment, ProviderSubTransaction and VoucherCode via the
+ * schema's onDelete rules. Orders that have progressed past payment
+ * (PAID, PROCESSING, MANUAL_REVIEW, COMPLETED, …) are untouched.
+ *
+ * Use this to clear abandoned checkouts that were never paid.
+ */
+export async function deleteAllAwaitingPaymentOrders(): Promise<
+  | { ok: true; deleted: number }
+  | { ok: false; error: string }
+> {
+  await requireAdminSession();
+
+  try {
+    const result = await prisma.order.deleteMany({
+      where: { status: "AWAITING_PAYMENT" },
+    });
+
+    revalidatePath("/admin");
+    revalidatePath("/admin/orders");
+    revalidatePath("/admin/payments");
+    revalidatePath("/admin/users");
+
+    return { ok: true, deleted: result.count };
+  } catch (err) {
+    return {
+      ok: false,
+      error: errorMessage(err, "Couldn't delete awaiting orders."),
+    };
+  }
+}
+
+/**
+ * Syncs provider pricing for every product that has a `providerItemId`.
+ *
+ * For each product, hits GET /catalog/subcategory/:itemId/price and
+ * refreshes:
+ *   • providerPriceUsd     ← unit_price (Decimal(10,6))
+ *   • priceUpdatedAt       ← now
+ *   • inStock              ← in_stock
+ *   • providerResponse     ← raw price payload
+ *   • lastSyncedAt         ← now
+ *
+ * Also appends a ProductPriceHistory row so margin audits remain accurate
+ * after provider discounts change.
+ *
+ * Runs in batches of 5 to balance speed against the reseller API's rate
+ * limits (the shop2topup client already retries 429s via Retry-After).
+ */
+export async function syncProductPrices(): Promise<
+  | { ok: true; updated: number; failed: number; total: number }
+  | { ok: false; error: string }
+> {
+  await requireAdminSession();
+
+  let products: Array<{ id: string; name: string; providerItemId: number }>;
+  try {
+    products = await prisma.product.findMany({
+      where: { providerItemId: { not: null } },
+      select: { id: true, name: true, providerItemId: true },
+    }) as Array<{ id: string; name: string; providerItemId: number }>;
+  } catch (err) {
+    return {
+      ok: false,
+      error: errorMessage(err, "Couldn't load products."),
+    };
+  }
+
+  const total = products.length;
+  if (total === 0) {
+    return { ok: true, updated: 0, failed: 0, total: 0 };
+  }
+
+  let updated = 0;
+  let failed = 0;
+  const now = new Date();
+
+  const BATCH_SIZE = 5;
+  for (let i = 0; i < products.length; i += BATCH_SIZE) {
+    const batch = products.slice(i, i + BATCH_SIZE);
+
+    await Promise.all(
+      batch.map(async (product) => {
+        try {
+          const response = await getSubCategoryPrice(product.providerItemId);
+          const price = (response as unknown as { price: PriceInfo }).price;
+
+          if (!price || !price.unit_price) {
+            failed++;
+            return;
+          }
+
+          // Prisma Decimal columns accept string / number / Decimal — pass
+          // the raw provider string to preserve exact precision.
+          const unitPriceStr = String(price.unit_price);
+          const originalPriceStr =
+            price.original_price != null && price.original_price !== ""
+              ? String(price.original_price)
+              : null;
+
+          await prisma.$transaction([
+            prisma.product.update({
+              where: { id: product.id },
+              data: {
+                providerPriceUsd: unitPriceStr,
+                priceUpdatedAt: now,
+                inStock: Boolean(price.in_stock),
+                providerResponse: price as unknown as object,
+                lastSyncedAt: now,
+              },
+            }),
+            prisma.productPriceHistory.create({
+              data: {
+                productId: product.id,
+                unitPriceUsd: unitPriceStr,
+                originalPriceUsd: originalPriceStr,
+                discountApplied: Boolean(price.discount_applied),
+                capturedAt: now,
+              },
+            }),
+          ]);
+
+          updated++;
+        } catch {
+          failed++;
+        }
+      }),
+    );
+  }
+
+  revalidatePath("/admin");
+  revalidatePath("/admin/products");
+  revalidatePath("/admin/catalog");
+  revalidatePath("/");
+
+  return { ok: true, updated, failed, total };
 }

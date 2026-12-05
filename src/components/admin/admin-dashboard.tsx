@@ -42,7 +42,19 @@ import {
 } from "@/components/ui/chart";
 import { cn, formatPrice } from "@/lib/utils"
 import type { OrderStatus, PaymentStatus } from "@/generated/prisma/enums";
-import type { DashboardStats } from "@/actions/admin";
+
+import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { IconRefresh, IconTrash } from "@tabler/icons-react";
+import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
+import { toast } from "@/components/ui/toast";
+import { ConfirmDialog } from "@/components/blocks/confirm-dialog";
+import {
+  deleteAllAwaitingPaymentOrders,
+  syncProductPrices,
+  type DashboardStats,
+} from "@/actions/admin";
 
 interface AdminDashboardProps {
   stats: DashboardStats;
@@ -116,6 +128,97 @@ const chartConfig = {
 } satisfies ChartConfig;
 
 export function AdminDashboard({ stats }: AdminDashboardProps) {
+
+  const router = useRouter();
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, startDelete] = useTransition();
+  const [syncing, startSync] = useTransition();
+
+  const busy = deleting || syncing;
+
+  function handleSync() {
+    if (busy) return;
+    startSync(async () => {
+      const loadingId = toast.add({
+        type: "loading",
+        title: "Syncing provider prices…",
+        description: "This can take a few seconds.",
+        timeout: 0,
+      });
+      try {
+        const result = await syncProductPrices();
+        if (!result.ok) {
+          toast.add({
+            type: "error",
+            title: "Sync failed",
+            description: result.error,
+          });
+          return;
+        }
+        const description =
+          result.total === 0
+            ? "No products with a provider ID to sync."
+            : `Updated ${result.updated} of ${result.total}` +
+            (result.failed > 0 ? ` · ${result.failed} failed` : "");
+        toast.add({
+          type: "success",
+          title: "Prices synced",
+          description,
+        });
+        router.refresh();
+      } catch {
+        toast.add({
+          type: "error",
+          title: "Something went wrong",
+          description: "Please try again.",
+        });
+      } finally {
+        toast.close(loadingId);
+      }
+    });
+  }
+
+  function handleDelete() {
+    if (busy) return;
+    startDelete(async () => {
+      const loadingId = toast.add({
+        type: "loading",
+        title: "Deleting awaiting orders…",
+        timeout: 0,
+      });
+      try {
+        const result = await deleteAllAwaitingPaymentOrders();
+        if (!result.ok) {
+          toast.add({
+            type: "error",
+            title: "Delete failed",
+            description: result.error,
+          });
+          return;
+        }
+        toast.add({
+          type: "success",
+          title: "Deleted",
+          description:
+            result.deleted === 0
+              ? "No awaiting orders to delete."
+              : `${result.deleted} awaiting order(s) removed.`,
+        });
+        setConfirmDelete(false);
+        router.refresh();
+      } catch {
+        toast.add({
+          type: "error",
+          title: "Something went wrong",
+          description: "Please try again.",
+        });
+      } finally {
+        toast.close(loadingId);
+      }
+    });
+  }
+
+
   const kpis = [
     { label: "Users", value: stats.counts.totalUsers.toLocaleString(), icon: IconUsers },
     { label: "Orders", value: stats.counts.totalOrders.toLocaleString(), icon: IconShoppingCart },
@@ -131,6 +234,45 @@ export function AdminDashboard({ stats }: AdminDashboardProps) {
 
   return (
     <div className="min-w-0 space-y-4">
+      {/* ── Quick actions ── */}
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={handleSync}
+          disabled={busy}
+        >
+          {syncing ? <Spinner className="size-4" /> : <IconRefresh className="size-4" />}
+          Sync provider prices
+        </Button>
+        <Button
+          type="button"
+          variant="destructive"
+          size="sm"
+          onClick={() => setConfirmDelete(true)}
+          disabled={busy}
+        >
+          {deleting ? <Spinner className="size-4" /> : <IconTrash className="size-4" />}
+          Delete awaiting orders
+        </Button>
+      </div>
+
+      {/* ── Confirmation dialog ── */}
+      <ConfirmDialog
+        open={confirmDelete}
+        onOpenChange={(next) => {
+          if (!deleting) setConfirmDelete(next);
+        }}
+        title="Delete all awaiting orders?"
+        description="This permanently removes every order in AWAITING_PAYMENT status, along with its items and payments. Paid, processing, and completed orders are NOT affected. This cannot be undone."
+        confirmLabel="Delete all"
+        cancelLabel="Cancel"
+        variant="destructive"
+        isLoading={deleting}
+        onConfirm={handleDelete}
+        onCancel={() => setConfirmDelete(false)}
+      />
       {/* ── KPI row ── */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
         {kpis.map((kpi, i) => (
