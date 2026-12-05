@@ -437,10 +437,10 @@ export function ProductRow({ product, isFavorite = false }: ProductRowProps) {
             <span className="inline-flex items-center rounded-md bg-primary/10 px-2 py-0.5 text-base font-bold tabular-nums tracking-tight text-primary">
               {formatPrice(product.sellPriceEtb)}
             </span>
-
+            <br />
             <span className="inline-flex items-center gap-1.5 rounded-full bg-secondary/80 px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
               <span
-                className={`size-1.5 rounded-full ${isTopup ? "bg-primary" : "bg-amber-500"
+                className={`size-1.5 rounded-full ${isTopup ? "bg-primary" : "bg-red-300"
                   }`}
               />
               {isTopup ? "Direct Top-up" : "Voucher"}
@@ -471,6 +471,7 @@ export function ProductRow({ product, isFavorite = false }: ProductRowProps) {
           <Button
             type="button"
             size="sm"
+            variant="secondary"
             onClick={openBuyFlow}
             className="h-8 gap-1.5 rounded-full px-3 font-medium shadow-sm transition-all hover:shadow-md hover:shadow-primary/20 active:scale-[0.98]"
           >
@@ -518,7 +519,7 @@ export function ProductRow({ product, isFavorite = false }: ProductRowProps) {
 
           <DrawerHeader className="space-y-3 px-6 pb-4 pt-4 sm:pt-6">
             <div className="flex items-center gap-3">
-              <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10">
+              <div className="flex flex-col size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10">
                 <CurrentStepIcon className="size-5 text-primary" />
               </div>
               <div className="min-w-0 flex-1 space-y-0.5">
