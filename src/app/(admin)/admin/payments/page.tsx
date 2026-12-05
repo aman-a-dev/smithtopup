@@ -434,7 +434,7 @@ export default function AdminPaymentsPage() {
       <PaymentDetailsDialog
         paymentId={selectedPaymentId}
         open={detailsOpen}
-        onOpenChange={(next) => {
+        onOpenChange={(next: boolean) => {   // ← was: (next)
           setDetailsOpen(next);
           if (!next) setSelectedPaymentId(null);
         }}

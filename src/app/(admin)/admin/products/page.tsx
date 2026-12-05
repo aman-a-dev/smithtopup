@@ -355,126 +355,131 @@ export default function AdminProductsPage() {
         </Empty>
       )}
 
-      {/* data */}
       {!loading && !error && products && products.length > 0 && (
-        <div className="rounded-xl border bg-card">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Product</TableHead>
-                <TableHead>Big category</TableHead>
-                <TableHead>Category</TableHead>
-                <TableHead>Type</TableHead>
-                <TableHead className="text-right">Provider</TableHead>
-                <TableHead className="text-right">Sell price</TableHead>
-                <TableHead>Stock</TableHead>
-                <TableHead>Active</TableHead>
-                <TableHead>Synced</TableHead>
-                <TableHead className="w-16 text-right">Actions</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {products.map((product) => (
-                <TableRow key={product.id}>
-                  <TableCell>
-                    <div className="flex min-w-0 flex-col">
-                      <span className="truncate font-medium">
-                        {product.name}
-                      </span>
-                      <span className="truncate text-xs text-muted-foreground">
-                        ID: {product.providerItemId ?? "local"}
-                      </span>
-                    </div>
-                  </TableCell>
-                  <TableCell>
-                    <span className="text-sm">
-                      {product.category.bigCategory.icon ?? "📦"}{" "}
-                      {product.category.bigCategory.name}
-                    </span>
-                  </TableCell>
-                  <TableCell>
-                    <span className="text-sm">{product.category.name}</span>
-                  </TableCell>
-                  <TableCell>
-                    <span className="text-xs uppercase tracking-wide text-muted-foreground">
-                      {product.productType === "TOPUP" ? "Top-up" : "Voucher"}
-                    </span>
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums text-sm">
-                    {formatUsd(product.providerPriceUsd)}
-                  </TableCell>
-
-                  {/* sell price — click to edit */}
-                  <TableCell className="text-right tabular-nums text-sm font-medium">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEditingProduct(product);
-                        setEditOpen(true);
-                      }}
-                      className="group inline-flex items-center gap-1.5 rounded-md px-1 py-0.5 transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
-                      aria-label={`Edit sell price for ${product.name}`}
-                    >
-                      {formatPrice(product.sellPriceEtb)}
-                      <IconPencil className="size-3.5 opacity-40 transition-opacity group-hover:opacity-100" />
-                    </button>
-                  </TableCell>
-
-                  <TableCell>
-                    <Badge active={product.inStock}>
-                      {product.inStock ? "In stock" : "Out"}
-                    </Badge>
-                  </TableCell>
-
-                  {/* isActive — click to toggle */}
-                  <TableCell>
-                    <button
-                      type="button"
-                      onClick={() => void handleToggleActive(product)}
-                      disabled={togglingId === product.id}
-                      aria-pressed={product.isActive}
-                      aria-label={
-                        product.isActive
-                          ? `Deactivate ${product.name}`
-                          : `Activate ${product.name}`
-                      }
-                      className={cn(
-                        "inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-60",
-                        product.isActive
-                          ? "bg-primary text-primary-foreground hover:bg-primary/90"
-                          : "bg-muted text-muted-foreground hover:bg-muted/80",
-                      )}
-                    >
-                      {togglingId === product.id ? (
-                        <Spinner className="size-3" />
-                      ) : null}
-                      {product.isActive ? "Active" : "Inactive"}
-                    </button>
-                  </TableCell>
-
-                  <TableCell className="text-xs text-muted-foreground">
-                    {product.lastSyncedAt
-                      ? new Date(product.lastSyncedAt).toLocaleDateString()
-                      : "Never"}
-                  </TableCell>
-                  <TableCell className="text-right">
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      onClick={() => {
-                        setSelectedProduct(product);
-                        setDetailsOpen(true);
-                      }}
-                      aria-label={`View details for ${product.name}`}
-                    >
-                      <IconEye className="size-4" />
-                    </Button>
-                  </TableCell>
+        <div className="overflow-hidden rounded-xl border bg-card">
+          <div className="overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Product</TableHead>
+                  <TableHead>Type</TableHead>
+                  <TableHead className="text-right">Provider</TableHead>
+                  <TableHead className="text-right">Sell price</TableHead>
+                  <TableHead>Stock</TableHead>
+                  <TableHead>Active</TableHead>
+                  <TableHead className="text-right">Orders</TableHead>
+                  <TableHead className="text-right">Favourites</TableHead>
+                  <TableHead className="text-right">History</TableHead>
+                  <TableHead>Price synced</TableHead>
+                  <TableHead>Catalog synced</TableHead>
+                  <TableHead className="w-16 text-right">Actions</TableHead>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+              </TableHeader>
+              <TableBody>
+                {products.map((product) => (
+                  <TableRow key={product.id}>
+                    <TableCell>
+                      <div className="flex min-w-0 flex-col">
+                        <span className="truncate font-medium">{product.name}</span>
+                        <span className="truncate text-xs text-muted-foreground">
+                          {product.category.bigCategory.icon ?? "📦"}{" "}
+                          {product.category.bigCategory.name} / {product.category.name}
+                        </span>
+                        <span className="truncate text-[10px] text-muted-foreground">
+                          {product.description
+                            ? product.description
+                            : `ID: ${product.providerItemId ?? "local"}`}
+                        </span>
+                      </div>
+                    </TableCell>
+                    <TableCell>
+                      <span className="text-xs uppercase tracking-wide text-muted-foreground">
+                        {product.productType === "TOPUP" ? "Top-up" : "Voucher"}
+                      </span>
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums text-sm">
+                      {formatUsd(product.providerPriceUsd)}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums text-sm font-medium">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingProduct(product);
+                          setEditOpen(true);
+                        }}
+                        className="group inline-flex items-center gap-1.5 rounded-md px-1 py-0.5 transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                        aria-label={`Edit sell price for ${product.name}`}
+                      >
+                        {formatPrice(product.sellPriceEtb)}
+                        <IconPencil className="size-3.5 opacity-40 transition-opacity group-hover:opacity-100" />
+                      </button>
+                    </TableCell>
+                    <TableCell>
+                      <Badge active={product.inStock}>
+                        {product.inStock ? "In stock" : "Out"}
+                      </Badge>
+                    </TableCell>
+                    <TableCell>
+                      <button
+                        type="button"
+                        onClick={() => void handleToggleActive(product)}
+                        disabled={togglingId === product.id}
+                        aria-pressed={product.isActive}
+                        aria-label={
+                          product.isActive
+                            ? `Deactivate ${product.name}`
+                            : `Activate ${product.name}`
+                        }
+                        className={cn(
+                          "inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-60",
+                          product.isActive
+                            ? "bg-primary text-primary-foreground hover:bg-primary/90"
+                            : "bg-muted text-muted-foreground hover:bg-muted/80",
+                        )}
+                      >
+                        {togglingId === product.id ? <Spinner className="size-3" /> : null}
+                        {product.isActive ? "Active" : "Inactive"}
+                      </button>
+                    </TableCell>
+                    <TableCell className="text-right text-xs tabular-nums">
+                      {product._count.orderItems}
+                    </TableCell>
+                    <TableCell className="text-right text-xs tabular-nums">
+                      {product._count.favourites}
+                    </TableCell>
+                    <TableCell className="text-right text-xs tabular-nums">
+                      {product._count.priceHistory}
+                    </TableCell>
+                    <TableCell className="text-xs text-muted-foreground">
+                      {product.priceUpdatedAt
+                        ? new Date(product.priceUpdatedAt).toLocaleDateString()
+                        : "Never"}
+                    </TableCell>
+                    <TableCell className="text-xs text-muted-foreground">
+                      {product.lastSyncedAt
+                        ? new Date(product.lastSyncedAt).toLocaleDateString()
+                        : "Never"}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        onClick={() => {
+                          setSelectedProduct(product);
+                          setDetailsOpen(true);
+                        }}
+                        aria-label={`View details for ${product.name}`}
+                      >
+                        <IconEye className="size-4" />
+                      </Button>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
         </div>
+
       )}
 
       <ProductDetailsDialog

@@ -29,6 +29,45 @@ import {
 import { IconRefresh, IconSearch } from "@tabler/icons-react";
 import type { UserRole } from "@/generated/prisma/enums";
 
+// ─────────────────────────────────────────────
+// Avatar with robust error fallback. Telegram avatar URLs sometimes
+// expire, return 404, or serve mixed-content — Radix's default fallback
+// doesn't always kick in, so we track errors explicitly.
+// ─────────────────────────────────────────────
+
+function UserAvatar({ user }: { user: AdminUser }) {
+  const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [user.id, user.avatar]);
+
+  const src =
+    user.avatar &&
+      (user.avatar.startsWith("http://") || user.avatar.startsWith("https://"))
+      ? user.avatar
+      : null;
+
+  const showImage = !!src && !imgFailed;
+
+  return (
+    <Avatar>
+      {showImage ? (
+        <AvatarImage
+          key={src}
+          src={src}
+          alt={user.name ?? user.telegramId}
+          referrerPolicy="no-referrer"
+          onError={() => setImgFailed(true)}
+          onLoadingStatusChange={(status) => {
+            if (status === "error") setImgFailed(true);
+          }}
+        />
+      ) : null}
+      <AvatarFallback>{initials(user)}</AvatarFallback>
+    </Avatar>
+  );
+}
 /** Shape returned by `getAllUsers` after `serializeDecimals`. */
 type AdminUser = {
   id: string;
@@ -181,15 +220,7 @@ export default function AdminUsersPage() {
                 <TableRow key={user.id}>
                   <TableCell>
                     <div className="flex items-center gap-3">
-                      <Avatar>
-                        {user.avatar ? (
-                          <AvatarImage
-                            src={user.avatar}
-                            alt={user.name ?? user.telegramId}
-                          />
-                        ) : null}
-                        <AvatarFallback>{initials(user)}</AvatarFallback>
-                      </Avatar>
+                      <UserAvatar user={user} />
                       <div className="flex min-w-0 flex-col">
                         <span className="truncate font-medium">
                           {user.name ?? "Unnamed user"}

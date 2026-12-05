@@ -7,7 +7,13 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getAccount, type AccountInfo } from "@/lib/shop2topup";
 import { getStatus as getLinksEtStatus } from "@/lib/payment";
-import type { OrderStatus, PaymentStatus, UserRole } from "@/generated/prisma/enums";
+import type {
+  OrderStatus,
+  PaymentStatus,
+  ProductType,
+  UserRole,
+} from "@/generated/prisma/enums";
+import type { Prisma } from "@/generated/prisma/client";
 
 // ─────────────────────────────────────────────
 // Shared helpers
@@ -24,6 +30,46 @@ function errorMessage(err: unknown, fallback: string): string {
   if (err instanceof Error && err.message) return err.message;
   return fallback;
 }
+
+// ─────────────────────────────────────────────
+// Catalog — Products (Level 3, admin browser)
+// ─────────────────────────────────────────────
+
+export type AdminProduct = {
+  id: string;
+  name: string;
+  description: string | null;
+  productType: ProductType;
+  providerItemId: number | null;
+  /** Nullable when the reseller account is reloading. */
+  providerPriceUsd: number | null;
+  priceUpdatedAt: string | null;
+  sellPriceEtb: number;
+  isActive: boolean;
+  inStock: boolean;
+  sortOrder: number;
+  providerResponse: unknown;
+  lastSyncedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+
+  category: {
+    id: string;
+    name: string;
+    bigCategoryId: string;
+    bigCategory: {
+      id: string;
+      name: string;
+      icon: string | null;
+    };
+  };
+
+  _count: {
+    orderItems: number;
+    favourites: number;
+    priceHistory: number;
+  };
+};
 
 // ─────────────────────────────────────────────
 // Dashboard — the /admin overview page
@@ -78,6 +124,30 @@ export interface DashboardStats {
   linksEt: ProviderResult<Record<string, unknown>>;
 }
 
+/** Race a promise against a hard timeout. Prevents a slow provider from
+ *  hanging the whole dashboard request. */
+function withTimeout<T>(
+  promise: Promise<T>,
+  ms: number,
+  label: string,
+): Promise<ProviderResult<T>> {
+  return Promise.race([
+    promise.then(
+      (data): ProviderResult<T> => ({ ok: true, data }),
+      (err): ProviderResult<T> => ({
+        ok: false,
+        error: errorMessage(err, `Couldn't reach ${label}.`),
+      }),
+    ),
+    new Promise<ProviderResult<T>>((resolve) =>
+      setTimeout(
+        () => resolve({ ok: false, error: `${label} timed out.` }),
+        ms,
+      ),
+    ),
+  ]);
+}
+
 /** Everything the /admin overview page needs, fetched in parallel. */
 export async function getDashboardStats(): Promise<DashboardStats> {
   await requireAdminSession();
@@ -108,7 +178,7 @@ export async function getDashboardStats(): Promise<DashboardStats> {
       _sum: { amountEtb: true },
     }),
     prisma.order.findMany({
-      take: 6,
+      take: 5,
       orderBy: { createdAt: "desc" },
       select: {
         id: true,
@@ -122,7 +192,7 @@ export async function getDashboardStats(): Promise<DashboardStats> {
     }),
     prisma.payment.findMany({
       where: { status: { in: ["PENDING", "VERIFYING", "MANUAL_REVIEW"] } },
-      take: 6,
+      take: 5,
       orderBy: { createdAt: "desc" },
       select: {
         id: true,
@@ -138,24 +208,20 @@ export async function getDashboardStats(): Promise<DashboardStats> {
         },
       },
     }),
-    getAccount()
-      .then((res) => {
-        const data = res as unknown as { account: AccountInfo };
-        return { ok: true as const, data: data.account };
-      })
-      .catch((err) => ({
-        ok: false as const,
-        error: errorMessage(err, "Couldn't reach shop2topup."),
-      })),
-    getLinksEtStatus()
-      .then((data) => ({
-        ok: true as const,
-        data: data as Record<string, unknown>,
-      }))
-      .catch((err) => ({
-        ok: false as const,
-        error: errorMessage(err, "Couldn't reach links.et."),
-      })),
+    // External providers — hard timeout so a downed API can't hang the page.
+    withTimeout(
+      (async () => {
+        const res = await getAccount();
+        return (res as unknown as { account: AccountInfo }).account;
+      })(),
+      4_000,
+      "shop2topup",
+    ),
+    withTimeout(
+      getLinksEtStatus() as Promise<Record<string, unknown>>,
+      4_000,
+      "links.et",
+    ),
   ]);
 
   return {
@@ -171,10 +237,6 @@ export async function getDashboardStats(): Promise<DashboardStats> {
       status: row.status,
       count: row._count._all,
     })),
-    // serializeDecimals converts Decimal/Date fields to strings at runtime,
-    // but its generic signature is an identity type, so it doesn't narrow
-    // the compile-time type on its own — cast to the shape we actually
-    // hand to the client once serialized.
     recentOrders: serializeDecimals(
       recentOrdersRaw,
     ) as unknown as DashboardRecentOrder[],
@@ -237,46 +299,63 @@ export async function getAllCategories(bigCategoryId?: string) {
 }
 
 // ─────────────────────────────────────────────
-// Catalog — Products (Level 3)
+// Orders (system-wide)
 // ─────────────────────────────────────────────
 
-/** All products with category + big-category breadcrumbs. 
-export async function getAllProducts(categoryId?: string) {
-  await requireAdminSession();
-
-  const products = await prisma.product.findMany({
-    where: categoryId ? { categoryId } : undefined,
-    orderBy: [{ categoryId: "asc" }, { sortOrder: "asc" }],
-    include: {
-      category: {
-        select: {
-          id: true,
-          name: true,
-          bigCategory: { select: { id: true, name: true } },
-        },
-      },
-    },
-  });
-
-  return serializeDecimals(products);
+export interface AdminSubTransaction {
+  id: string;
+  unitIndex: number;
+  status: string;
+  amountUsd: number;
+  playerId: string | null;
+  playerName: string | null;
+  completedAt: string | null;
 }
-*/
 
-// ─────────────────────────────────────────────
-// Orders (system-wide)
-// ─────────────────────────────────────────────
-
-/** Recent orders across all users with customer info and payment status. */
-// ─────────────────────────────────────────────
-// Orders (system-wide)
-// ─────────────────────────────────────────────
+export interface AdminVoucher {
+  id: string;
+  code: string;
+  serialNumber: string | null;
+  expiryDate: string | null;
+  deliveredAt: string | null;
+}
 
 export interface AdminOrderItem {
   id: string;
+  orderId: string;
+  productId: string;
+
+  // Immutable snapshot
   productName: string;
+  categoryName: string;
+  bigCategoryName: string;
+
+  // Player
+  playerId: string | null;
+  serverId: string | null;
+  requirements: unknown;
+  playerName: string | null;
+  playerRegion: string | null;
+
+  // Your money (ETB)
   quantity: number;
   unitPriceEtb: number;
+
+  // Provider money & identity (USD)
+  providerOrderId: string | null;
   providerStatus: string | null;
+  expectedUnitPriceUsd: number | null;
+  providerUnitPriceUsd: number | null;
+  providerChargedUsd: number | null;
+
+  lastPolledAt: string | null;
+  providerResponse: unknown;
+
+  subTransactions: AdminSubTransaction[];
+  vouchers: AdminVoucher[];
+
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface AdminOrder {
@@ -307,9 +386,55 @@ export interface GetAllOrdersParams {
   offset?: number;
 }
 
+const ADMIN_ORDER_ITEM_SELECT = {
+  id: true,
+  orderId: true,
+  productId: true,
+  productName: true,
+  categoryName: true,
+  bigCategoryName: true,
+  playerId: true,
+  serverId: true,
+  requirements: true,
+  playerName: true,
+  playerRegion: true,
+  quantity: true,
+  unitPriceEtb: true,
+  providerOrderId: true,
+  providerStatus: true,
+  expectedUnitPriceUsd: true,
+  providerUnitPriceUsd: true,
+  providerChargedUsd: true,
+  lastPolledAt: true,
+  providerResponse: true,
+  createdAt: true,
+  updatedAt: true,
+  subTransactions: {
+    select: {
+      id: true,
+      unitIndex: true,
+      status: true,
+      amountUsd: true,
+      playerId: true,
+      playerName: true,
+      completedAt: true,
+    },
+    orderBy: { unitIndex: "asc" as const },
+  },
+  vouchers: {
+    select: {
+      id: true,
+      code: true,
+      serialNumber: true,
+      expiryDate: true,
+      deliveredAt: true,
+    },
+  },
+} as const;
+
 /**
- * Orders across all users with customer, payment, and item summaries.
- * Supports status filter, text search (reference/customer), and pagination.
+ * Orders across all users with customer, payment, and full item details
+ * (player info, provider money, sub-transactions, vouchers).
  */
 export async function getAllOrders(
   params: GetAllOrdersParams = {},
@@ -319,9 +444,7 @@ export async function getAllOrders(
   const { status, search, limit = 25, offset = 0 } = params;
 
   const where: Prisma.OrderWhereInput = {};
-
   if (status) where.status = status;
-
   if (search) {
     where.OR = [
       { reference: { contains: search, mode: "insensitive" as const } },
@@ -348,15 +471,7 @@ export async function getAllOrders(
         payment: {
           select: { status: true, amountEtb: true, verifiedAt: true },
         },
-        items: {
-          select: {
-            id: true,
-            productName: true,
-            quantity: true,
-            unitPriceEtb: true,
-            providerStatus: true,
-          },
-        },
+        items: { select: ADMIN_ORDER_ITEM_SELECT },
       },
     }),
     prisma.order.count({ where }),
@@ -367,11 +482,7 @@ export async function getAllOrders(
     total,
   };
 }
-// ─────────────────────────────────────────────
-// Payments (system-wide)
-// ─────────────────────────────────────────────
 
-/** All pending or failed payments requiring manual review (or a specific status). */
 // ─────────────────────────────────────────────
 // Payments (system-wide)
 // ─────────────────────────────────────────────
@@ -708,6 +819,7 @@ export async function rejectPaymentManually(
 
   return { ok: true as const };
 }
+
 // ─────────────────────────────────────────────
 // Catalog mutations
 // ─────────────────────────────────────────────
@@ -958,48 +1070,9 @@ export async function getUserDetails(
   }) as unknown as AdminUserDetails;
 }
 
-
-
 // ─────────────────────────────────────────────
 // Catalog — Products (Level 3, admin browser)
 // ─────────────────────────────────────────────
-
-import type { Prisma } from "@/generated/prisma/client";
-import type { ProductType } from "@/generated/prisma/enums";
-
-export type AdminProduct = {
-  id: string;
-  name: string;
-  description: string | null;
-  productType: ProductType;
-  providerItemId: number | null;
-  /** Nullable when the reseller account is reloading. */
-  providerPriceUsd: number | null;
-  sellPriceEtb: number;
-  isActive: boolean;
-  inStock: boolean;
-  sortOrder: number;
-  lastSyncedAt: string | null;
-  createdAt: string;
-  updatedAt: string;
-
-  category: {
-    id: string;
-    name: string;
-    bigCategoryId: string;
-    bigCategory: {
-      id: string;
-      name: string;
-      icon: string | null;
-    };
-  };
-
-  _count: {
-    orderItems: number;
-    favourites: number;
-    priceHistory: number;
-  };
-};
 
 export type CatalogFilterOption = {
   id: string;
@@ -1090,7 +1163,6 @@ export async function getCatalogFilterOptions(): Promise<{
 
   return { bigCategories, categories };
 }
-
 
 // ─────────────────────────────────────────────
 // Catalog tree (Big Category → Category → Product)

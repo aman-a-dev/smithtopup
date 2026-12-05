@@ -26,7 +26,7 @@ async function AdminDashboardContent() {
 
 export default function AdminPage() {
   return (
-    <div className="min-h-screen pb-20 mx-4 pt-4">
+    <div className="mx-4 min-h-screen pt-4 pb-20">
       <header className="mb-4 space-y-1">
         <h1 className="text-2xl font-bold tracking-tight">Admin Dashboard</h1>
         <p className="text-sm text-muted-foreground">

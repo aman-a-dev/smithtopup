@@ -61,7 +61,6 @@ export function PaymentDetailsDialog({
   paymentId: string | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** Called after a successful verify/reject so the parent can refetch. */
   onUpdated: () => void;
 }) {
   const [details, setDetails] = useState<AdminPaymentDetails | null>(null);
@@ -73,7 +72,6 @@ export function PaymentDetailsDialog({
   const [rejectReason, setRejectReason] = useState("");
   const [rejectError, setRejectError] = useState<string | null>(null);
 
-  // Load details whenever the dialog opens for a payment.
   useEffect(() => {
     if (!open || !paymentId) return;
     let cancelled = false;
@@ -204,7 +202,6 @@ export function PaymentDetailsDialog({
           </DialogDescription>
         </DialogHeader>
 
-        {/* loading */}
         {loading && (
           <div className="space-y-3">
             <Skeleton className="h-20 w-full" />
@@ -213,7 +210,6 @@ export function PaymentDetailsDialog({
           </div>
         )}
 
-        {/* load error */}
         {!loading && loadError && (
           <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm">
             <p className="flex items-center gap-2 font-medium text-destructive">
@@ -224,10 +220,8 @@ export function PaymentDetailsDialog({
           </div>
         )}
 
-        {/* data */}
         {!loading && details && (
           <div className="space-y-5">
-            {/* status + amount */}
             <div className="flex flex-wrap items-center gap-2">
               <Pill className={paymentStatusClass(details.status)}>
                 {formatPaymentStatus(details.status)}
@@ -240,7 +234,6 @@ export function PaymentDetailsDialog({
               </span>
             </div>
 
-            {/* order summary */}
             <div className="space-y-1 rounded-xl border bg-muted/30 p-3 text-sm">
               <div className="flex justify-between gap-3">
                 <span className="text-muted-foreground">Order reference</span>
@@ -256,9 +249,7 @@ export function PaymentDetailsDialog({
               </div>
               <div className="flex justify-between gap-3">
                 <span className="text-muted-foreground">Placed</span>
-                <span>
-                  {new Date(details.order.createdAt).toLocaleString()}
-                </span>
+                <span>{new Date(details.order.createdAt).toLocaleString()}</span>
               </div>
               <div className="flex justify-between gap-3">
                 <span className="text-muted-foreground">Verification tries</span>
@@ -274,7 +265,6 @@ export function PaymentDetailsDialog({
               ) : null}
             </div>
 
-            {/* customer */}
             <div className="space-y-1">
               <h4 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
                 Customer
@@ -296,7 +286,6 @@ export function PaymentDetailsDialog({
               </div>
             </div>
 
-            {/* order items */}
             {details.order.items.length > 0 ? (
               <div className="space-y-1">
                 <h4 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
@@ -313,14 +302,14 @@ export function PaymentDetailsDialog({
                           {item.productName}
                         </div>
                         <div className="text-xs text-muted-foreground">
-                          {item.quantity} × {formatPrice(item.unitPriceEtb)}
+                          {item.quantity} × {formatPrice(Number(item.unitPriceEtb))}
                           {item.providerStatus ? (
                             <> · Provider: {item.providerStatus}</>
                           ) : null}
                         </div>
                       </div>
                       <span className="shrink-0 font-medium tabular-nums">
-                        {formatPrice(item.quantity * item.unitPriceEtb)}
+                        {formatPrice(Number(item.unitPriceEtb) * item.quantity)}
                       </span>
                     </li>
                   ))}
@@ -328,19 +317,15 @@ export function PaymentDetailsDialog({
               </div>
             ) : null}
 
-            {/* failure reason */}
             {details.failureReason ? (
               <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm">
-                <p className="font-medium text-destructive">
-                  Failure reason
-                </p>
+                <p className="font-medium text-destructive">Failure reason</p>
                 <p className="mt-1 text-foreground/80">
                   {details.failureReason}
                 </p>
               </div>
             ) : null}
 
-            {/* raw provider payload (collapsed) */}
             {details.providerRaw ? (
               <details className="rounded-xl border bg-muted/30">
                 <summary className="cursor-pointer p-3 text-xs font-medium text-muted-foreground select-none">
@@ -352,7 +337,6 @@ export function PaymentDetailsDialog({
               </details>
             ) : null}
 
-            {/* reject reason form */}
             {showRejectForm ? (
               <div className="space-y-2 rounded-xl border border-destructive/30 bg-destructive/5 p-3">
                 <label
@@ -448,7 +432,6 @@ export function PaymentDetailsDialog({
               variant="outline"
               onClick={() => {
                 if (paymentId) {
-                  // trigger the load effect again
                   onOpenChange(false);
                   setTimeout(() => onOpenChange(true), 0);
                 }
