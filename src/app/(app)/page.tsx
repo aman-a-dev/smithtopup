@@ -48,8 +48,9 @@ export default function HomePage() {
       <Suspense
         fallback={
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 p-4">
-            <BigCategoryCardSkeleton />
-            <BigCategoryCardSkeleton />
+            {Array.from({ length: 5 }).map((_, i) => (
+              <BigCategoryCardSkeleton key={i} />
+            ))}
           </div>
         }
       >

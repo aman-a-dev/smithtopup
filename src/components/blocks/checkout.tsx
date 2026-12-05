@@ -4,12 +4,14 @@ import { useState, useTransition } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import {
+  IconAlertTriangle,
   IconCircleCheck,
   IconCopy,
   IconReceipt,
   IconShieldCheck,
 } from "@tabler/icons-react";
 
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
@@ -32,6 +34,7 @@ interface CheckoutProps {
 export function Checkout({ product, verified, onSuccess }: CheckoutProps) {
   const [receiptInput, setReceiptInput] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [errorCode, setErrorCode] = useState<string | undefined>(undefined);
   const [isPending, startTransition] = useTransition();
 
   const total = Number(product.sellPriceEtb) * verified.quantity;
@@ -48,42 +51,72 @@ export function Checkout({ product, verified, onSuccess }: CheckoutProps) {
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    setErrorCode(undefined);
+
     if (!receiptInput.trim()) {
       setError("Please paste a receipt URL or reference.");
       return;
     }
 
     startTransition(async () => {
-      const result = await placeOrderWithVerifiedPayment({
-        productId: product.id,
-        quantity: verified.quantity,
-        requirements: verified.requirements,
-        receiptInput: receiptInput.trim(),
-        playerName: verified.player.name,
-        playerRegion: verified.player.region ?? undefined,
+      // Loading toast — receipt verification can take up to ~30s.
+      const loadingToastId = toast.add({
+        type: "loading",
+        title: "Verifying receipt",
+        description: "This can take up to 30 seconds — please don't close the drawer.",
+        timeout: 0,
       });
 
-      if (!result.ok) {
-        const isPendingResult = result.code === "PENDING";
-
-        setError(result.error);
-        toast.add({
-          type: isPendingResult ? "warning" : "error",
-          title: isPendingResult
-            ? "Still verifying"
-            : "Couldn't place order",
-          description: result.error,
+      try {
+        const result = await placeOrderWithVerifiedPayment({
+          productId: product.id,
+          quantity: verified.quantity,
+          requirements: verified.requirements,
+          receiptInput: receiptInput.trim(),
+          playerName: verified.player.name,
+          playerRegion: verified.player.region ?? undefined,
         });
-        return;
-      }
 
-      onSuccess({
-        orderId: result.orderId,
-        reference: result.reference,
-        warning: result.warning === "REVIEW",
-      });
+        if (!result.ok) {
+          const isPendingResult = result.code === "PENDING";
+
+          setError(result.error);
+          setErrorCode(result.code);
+
+          toast.add({
+            type: isPendingResult ? "warning" : "error",
+            title: isPendingResult ? "Still verifying" : "Couldn't place order",
+            description: result.error,
+          });
+          return;
+        }
+
+        toast.add({
+          type: "success",
+          title: "Order placed",
+          description: `Reference ${result.reference.slice(-8).toUpperCase()}`,
+        });
+
+        onSuccess({
+          orderId: result.orderId,
+          reference: result.reference,
+          warning: result.warning === "REVIEW",
+        });
+      } catch {
+        setError("Something went wrong. Please try again.");
+        setErrorCode(undefined);
+        toast.add({
+          type: "error",
+          title: "Something went wrong",
+          description: "Please check your connection and retry.",
+        });
+      } finally {
+        toast.close(loadingToastId);
+      }
     });
   }
+
+  const isPendingError = errorCode === "PENDING";
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4 px-4 pb-2">
@@ -159,9 +192,21 @@ export function Checkout({ product, verified, onSuccess }: CheckoutProps) {
       </div>
 
       {error ? (
-        <p className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
-          {error}
-        </p>
+        isPendingError ? (
+          <Alert className="border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400">
+            <IconAlertTriangle />
+            <AlertTitle>Still verifying</AlertTitle>
+            <AlertDescription className="text-amber-700/90 dark:text-amber-300/90">
+              {error}
+            </AlertDescription>
+          </Alert>
+        ) : (
+          <Alert variant="destructive">
+            <IconAlertTriangle />
+            <AlertTitle>Couldn&apos;t place order</AlertTitle>
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
+        )
       ) : null}
 
       <Button type="submit" disabled={isPending} className="w-full">
@@ -180,7 +225,7 @@ export function Checkout({ product, verified, onSuccess }: CheckoutProps) {
 
       <p className="text-center text-[11px] text-muted-foreground">
         <IconShieldCheck className="mr-1 inline size-3" />
-        Verified via links.et
+        Verified via Telebirr
       </p>
     </form>
   );

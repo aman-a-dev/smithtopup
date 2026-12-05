@@ -1,3 +1,5 @@
+import Link from "next/link";
+import { IconArrowLeft } from "@tabler/icons-react";
 import { getAllCategories, getBigCategoryById } from "@/actions/user";
 import { CategoryTap } from "@/components/blocks/category-tap";
 import { Empty, EmptyHeader, EmptyTitle, EmptyDescription } from "@/components/ui/empty";
@@ -32,13 +34,14 @@ function CategorySkeleton() {
   return (
     <div className="p-4 space-y-4">
       <div className="flex gap-2 overflow-hidden">
-        <Skeleton className="h-8 w-24 rounded-full" />
-        <Skeleton className="h-8 w-24 rounded-full" />
-        <Skeleton className="h-8 w-24 rounded-full" />
+        {Array.from({ length: 5 }).map((_, i) => (
+          <Skeleton key={i} className="h-8 w-24 rounded-full" />
+        ))}
       </div>
       <div className="space-y-2">
-        <Skeleton className="h-16 w-full rounded-lg" />
-        <Skeleton className="h-16 w-full rounded-lg" />
+        {Array.from({ length: 10 }).map((_, i) => (
+          <Skeleton key={i} className="h-16 w-full rounded-lg" />
+        ))}
       </div>
     </div>
   );
@@ -53,17 +56,28 @@ export default async function CategoryPage({ params }: PageProps) {
 
   return (
     <div className="min-h-screen pb-20 mx-4">
-      <header className="p-4 pb-2 space-y-1">
-        <h1 className="text-2xl font-bold tracking-tight">{bigCategory.name}</h1>
-        {bigCategory.description ? (
-          <p className="text-muted-foreground text-sm line-clamp-2">
-            {bigCategory.description}
-          </p>
-        ) : (
-          <p className="text-muted-foreground text-sm">
-            Pick a sub-category below to start shopping.
-          </p>
-        )}
+      {/* Header with Back Button */}
+      <header className="flex items-start gap-3 p-4 pb-2">
+        <Link
+          href="/"
+          className="mt-0.5 inline-flex size-8 shrink-0 items-center justify-center rounded-full border bg-background text-muted-foreground shadow-sm transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          aria-label="Back to home"
+        >
+          <IconArrowLeft className="size-4" />
+        </Link>
+
+        <div className="space-y-1 flex-1">
+          <h1 className="text-2xl font-bold tracking-tight">{bigCategory.name}</h1>
+          {bigCategory.description ? (
+            <p className="text-muted-foreground text-sm line-clamp-2">
+              {bigCategory.description}
+            </p>
+          ) : (
+            <p className="text-muted-foreground text-sm">
+              Pick a sub-category below to start shopping.
+            </p>
+          )}
+        </div>
       </header>
 
       <Suspense fallback={<CategorySkeleton />}>

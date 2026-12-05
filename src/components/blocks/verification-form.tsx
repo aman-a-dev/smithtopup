@@ -1,13 +1,20 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
-import { IconMinus, IconPlus, IconShieldCheck } from "@tabler/icons-react";
+import {
+  IconAlertTriangle,
+  IconMinus,
+  IconPlus,
+  IconShieldCheck,
+} from "@tabler/icons-react";
 
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Separator } from "@/components/ui/separator";
+import { toast } from "@/components/ui/toast";
 import {
   getProductRequirements,
   validatePlayerForProduct,
@@ -73,23 +80,51 @@ export function VerificationForm({ product, onVerified }: VerificationFormProps)
     }
 
     startTransition(async () => {
-      const result = await validatePlayerForProduct({
-        productId: product.id,
-        requirements: values,
+      // Loading toast — kept open until the server responds.
+      const loadingToastId = toast.add({
+        type: "loading",
+        title: "Verifying player",
+        description: "Hang tight — this usually takes a few seconds.",
+        timeout: 0,
       });
 
-      if (!result.ok) {
-        setError(result.error);
-        return;
+      try {
+        const result = await validatePlayerForProduct({
+          productId: product.id,
+          requirements: values,
+        });
+
+        if (!result.ok) {
+          setError(result.error);
+          toast.add({
+            type: "error",
+            title: "Verification failed",
+            description: result.error,
+          });
+          return;
+        }
+
+        setPendingVerified({
+          player: result.player,
+          quantity,
+          requirements: values,
+        });
+
+        toast.add({
+          type: "success",
+          title: "Player verified",
+          description: `${result.player.name} — confirm to continue.`,
+        });
+      } catch {
+        setError("Something went wrong. Please try again.");
+        toast.add({
+          type: "error",
+          title: "Something went wrong",
+          description: "Please check your connection and retry.",
+        });
+      } finally {
+        toast.close(loadingToastId);
       }
-
-      // Show the returned player info and let the user confirm it's
-      // the right account before moving on to checkout.
-      setPendingVerified({
-        player: result.player,
-        quantity,
-        requirements: values,
-      });
     });
   }
 
@@ -213,9 +248,11 @@ export function VerificationForm({ product, onVerified }: VerificationFormProps)
       </div>
 
       {error ? (
-        <p className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
-          {error}
-        </p>
+        <Alert variant="destructive">
+          <IconAlertTriangle />
+          <AlertTitle>Couldn&apos;t verify player</AlertTitle>
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
       ) : null}
 
       <Button type="submit" disabled={isPending} className="w-full">

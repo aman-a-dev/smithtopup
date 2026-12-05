@@ -722,6 +722,161 @@ model BotSession {
 ```
 # File/Folder structure 
 ```txt
+smithtopup-main/
+├── .gitignore
+├── AGENTS.md
+├── README.md
+├── components.json
+├── eslint.config.mjs
+├── next.config.ts
+├── package-lock.json
+├── package.json
+├── postcss.config.mjs
+├── prisma/
+│   ├── migrations/
+│   │   ├── 20261127024038_init/
+│   │   │   └── migration.sql
+│   │   ├── 20261129091230_remove_player_verify_table/
+│   │   │   └── migration.sql
+│   │   ├── 20261130155738_add_bot_session/
+│   │   │   └── migration.sql
+│   │   └── migration_lock.toml
+│   ├── schema.prisma
+│   ├── seed.js
+│   └── seed.ts
+├── prisma7.config.ts
+├── public/
+│   ├── big-categories.txt
+│   ├── hero.png
+│   ├── id.png
+│   └── pay.gif
+├── src/
+│   ├── actions/
+│   │   ├── admin.ts
+│   │   ├── auth.ts
+│   │   ├── bot.ts
+│   │   └── user.ts
+│   ├── app/
+│   │   ├── (admin)/
+│   │   │   └── admin/
+│   │   │       ├── catalog/page.tsx
+│   │   │       ├── layout.tsx
+│   │   │       ├── orders/page.tsx
+│   │   │       ├── page.tsx
+│   │   │       ├── payments/page.tsx
+│   │   │       ├── products/page.tsx
+│   │   │       └── users/page.tsx
+│   │   ├── (app)/
+│   │   │   ├── [categoryId]/page.tsx
+│   │   │   ├── favourites/page.tsx
+│   │   │   ├── layout.tsx
+│   │   │   ├── orders/page.tsx
+│   │   │   ├── page.tsx
+│   │   │   ├── payments/page.tsx
+│   │   │   └── profile/page.tsx
+│   │   ├── (bot)/
+│   │   │   └── bot/route.ts
+│   │   ├── favicon.ico
+│   │   ├── globals.css
+│   │   └── layout.tsx
+│   ├── bot/
+│   │   ├── assets.ts
+│   │   ├── bot.ts
+│   │   ├── context.ts
+│   │   ├── handlers/
+│   │   │   ├── _middleware.ts
+│   │   │   ├── buy.ts
+│   │   │   ├── commands.ts
+│   │   │   ├── fallback.ts
+│   │   │   ├── favourites.ts
+│   │   │   ├── nav.ts
+│   │   │   ├── orders.ts
+│   │   │   ├── payments.ts
+│   │   │   └── products.ts
+│   │   ├── helpers/render.ts
+│   │   ├── keyboards.ts
+│   │   └── session.ts
+│   ├── components/
+│   │   ├── admin/
+│   │   │   ├── admin-dashboard.tsx
+│   │   │   ├── admin-error-state.tsx
+│   │   │   ├── admin-nav.tsx
+│   │   │   ├── catalog-tree.tsx
+│   │   │   ├── order-details-dialog.tsx
+│   │   │   ├── payment-details-dialog.tsx
+│   │   │   ├── product-details-dialog.tsx
+│   │   │   ├── product-edit-dialog.tsx
+│   │   │   └── user-details-dialog.tsx
+│   │   ├── blocks/
+│   │   │   ├── big-category-card.tsx
+│   │   │   ├── category-tap.tsx
+│   │   │   ├── checkout.tsx
+│   │   │   ├── confirm-dialog.tsx
+│   │   │   ├── order-card.tsx
+│   │   │   ├── payment-card.tsx
+│   │   │   ├── product-row.tsx
+│   │   │   ├── profile-block.tsx
+│   │   │   └── verification-form.tsx
+│   │   ├── common/
+│   │   │   ├── bottom-nav.tsx
+│   │   │   └── telegram-init.tsx
+│   │   └── ui/
+│   │       ├── avatar.tsx
+│   │       ├── button.tsx
+│   │       ├── card.tsx
+│   │       ├── chart.tsx
+│   │       ├── dialog.tsx
+│   │       ├── drawer.tsx
+│   │       ├── empty.tsx
+│   │       ├── input.tsx
+│   │       ├── item.tsx
+│   │       ├── separator.tsx
+│   │       ├── skeleton.tsx
+│   │       ├── spinner.tsx
+│   │       ├── table.tsx
+│   │       ├── tabs.tsx
+│   │       ├── toast.tsx
+│   │       └── toggle.tsx
+│   ├── generated/prisma/
+│   │   ├── browser.ts
+│   │   ├── client.ts
+│   │   ├── commonInputTypes.ts
+│   │   ├── enums.ts
+│   │   ├── internal/
+│   │   │   ├── class.ts
+│   │   │   ├── prismaNamespace.ts
+│   │   │   └── prismaNamespaceBrowser.ts
+│   │   ├── models.ts
+│   │   └── models/
+│   │       ├── BigCategory.ts
+│   │       ├── BotSession.ts
+│   │       ├── Category.ts
+│   │       ├── Favourite.ts
+│   │       ├── Order.ts
+│   │       ├── OrderItem.ts
+│   │       ├── Payment.ts
+│   │       ├── Product.ts
+│   │       ├── ProductPriceHistory.ts
+│   │       ├── ProviderSubTransaction.ts
+│   │       ├── RequirementField.ts
+│   │       ├── User.ts
+│   │       ├── VoucherCode.ts
+│   │       └── WebhookEvent.ts
+│   ├── hooks/use-mobile.ts
+│   └── lib/
+│       ├── auth/
+│       │   ├── get-user.ts
+│       │   ├── session.ts
+│       │   └── telegram.ts
+│       ├── constants.ts
+│       ├── order-status.ts
+│       ├── payment.ts
+│       ├── prisma.ts
+│       ├── shop2topup.ts
+│       ├── utils.ts
+│       └── volsever.ts
+└── tsconfig.json
+
 ```
 
 Before writing any code, read and verify the latest official documentation for the technologies being used.
