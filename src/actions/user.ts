@@ -145,8 +145,7 @@ export async function getAllProducts(categoryId?: string) {
 // ─────────────────────────────────────────────
 // User-owned data
 // ─────────────────────────────────────────────
-
-/** Recent orders for the logged-in user with items + payment info. */
+/** Recent orders for the logged-in user with items, player info, vouchers, and payment. */
 export async function getUserOrders(limit: number = 50) {
   const user = await requireUserSession();
 
@@ -158,7 +157,15 @@ export async function getUserOrders(limit: number = 50) {
       items: {
         include: {
           product: {
-            select: { id: true, name: true, sellPriceEtb: true },
+            select: {
+              id: true,
+              name: true,
+              productType: true,
+              sellPriceEtb: true,
+            },
+          },
+          vouchers: {
+            orderBy: { createdAt: "asc" },
           },
         },
       },
