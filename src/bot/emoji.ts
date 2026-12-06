@@ -16,6 +16,8 @@
  */
 
 export const EMOJI = {
+  // brand
+  logo: `<tg-emoji emoji-id="5976622102495631937">🤩</tg-emoji>`,
   // ── Crowns / status ──
   crown: `<tg-emoji emoji-id="5769547529993588669">👑</tg-emoji>`,
   crownAlt: `<tg-emoji emoji-id="5816539591812845173">👑</tg-emoji>`,

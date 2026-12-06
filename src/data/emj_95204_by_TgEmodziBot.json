@@ -1,0 +1,38 @@
+{
+  "ok": true,
+  "result": {
+    "name": "emj_95204_by_TgEmodziBot",
+    "title": "Smith @TgEmodziBot",
+    "sticker_type": "custom_emoji",
+    "contains_masks": false,
+    "stickers": [
+      {
+        "width": 100,
+        "height": 100,
+        "emoji": "\ud83e\udd29",
+        "set_name": "emj_95204_by_TgEmodziBot",
+        "is_animated": false,
+        "is_video": false,
+        "type": "custom_emoji",
+        "custom_emoji_id": "5976622102495631937",
+        "thumbnail": {
+          "file_id": "AAMCBAADFQABaxWRtWXi_IfrxnFe_nBBwrxcFk8AAkEaAAIjOvFS51SYvqSs8LEBAAdtAAM9BA",
+          "file_unique_id": "AQADQRoAAiM68VJy",
+          "file_size": 3284,
+          "width": 100,
+          "height": 100
+        },
+        "thumb": {
+          "file_id": "AAMCBAADFQABaxWRtWXi_IfrxnFe_nBBwrxcFk8AAkEaAAIjOvFS51SYvqSs8LEBAAdtAAM9BA",
+          "file_unique_id": "AQADQRoAAiM68VJy",
+          "file_size": 3284,
+          "width": 100,
+          "height": 100
+        },
+        "file_id": "CAACAgQAAxUAAWsVkbVl4vyH68ZxXv5wQcK8XBZPAAJBGgACIzrxUudUmL6krPCxPQQ",
+        "file_unique_id": "AgADQRoAAiM68VI",
+        "file_size": 3500
+      }
+    ]
+  }
+}

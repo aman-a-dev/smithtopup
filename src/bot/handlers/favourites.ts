@@ -24,7 +24,7 @@ export async function showFavourites(ctx: BotContext) {
   if (!favs.length) {
     await safeEditOrSend(
       ctx,
-      `${EMOJI.star} You haven't favourited any products yet.`,
+      `<b>${EMOJI.star} You haven't favourited any products yet.</b>`,
       navRow(),
     );
     return;
@@ -34,7 +34,7 @@ export async function showFavourites(ctx: BotContext) {
   const kb = new InlineKeyboard();
   for (const f of favs) {
     lines.push(
-      `• ${f.product.name} — ${formatPrice(Number(f.product.sellPriceEtb))} (${f.product.category.name})`,
+      `<b>• ${f.product.name} — ${formatPrice(Number(f.product.sellPriceEtb))} (${f.product.category.name})</b>`,
     );
     kb.text(`✖ ${f.product.name.slice(0, 20)}`, `fav:remove:${f.productId}`).row();
   }

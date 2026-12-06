@@ -22,7 +22,7 @@ export async function showPayments(ctx: BotContext) {
   if (!payments.length) {
     await safeEditOrSend(
       ctx,
-      `${EMOJI.money} You haven't made any payments yet.`,
+      `<b>${EMOJI.money} You haven't made any payments yet.</b>`,
       navRow(),
     );
     return;

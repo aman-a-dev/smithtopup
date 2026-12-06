@@ -23,7 +23,7 @@ export async function showOrders(ctx: BotContext) {
   if (!orders.length) {
     await safeEditOrSend(
       ctx,
-      `📦 You haven't placed any orders yet.`,
+      `📦 <b>You haven't placed any orders yet.</b>`,
       navRow(),
     );
     return;
@@ -60,14 +60,14 @@ async function viewOrder(ctx: BotContext, orderId: string) {
     include: { items: true, payment: true },
   });
   if (!order) {
-    await safeEditOrSend(ctx, "⚠️ Order not found.", navRow());
+    await safeEditOrSend(ctx, `<b>⚠️ Order not found.</b>`, navRow());
     return;
   }
 
   const lines = [
     `📦 <b>Order ${order.reference}</b>`,
     "",
-    `Status: <b>${humanStatus(order.status)}</b>`,
+    `<b>Status: ${humanStatus(order.status)}</b>`,
     `${EMOJI.money} Total: ${formatPrice(Number(order.totalAmountEtb))}`,
     `${EMOJI.calendar} Placed: ${order.createdAt.toLocaleString()}`,
     "",

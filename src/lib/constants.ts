@@ -1,7 +1,9 @@
 
 
-export const PAYMENTNUMBER = "0902991919"
-export const PAYMENTNAME = "AMANUEL ANTENEH GASHU"
+export const PAYMENTNUMBER = "0968783613"
+export const PAYMENTNAME = "MEKI MOHAMMED NURU"
+// export const PAYMENTNUMBER = "0902991919"
+// export const PAYMENTNAME = "AMANUEL ANTENEH GASHU"
 
 export const SUPPORTLINK = "https://t.me/Smithdshop1"
 export const CHANNELLINK = "https://t.me/ethiosmith"

@@ -54,14 +54,14 @@ export async function showProducts(
   const lines = [
     `${EMOJI.shoppingBag} <b>Shop all products</b>`,
     "",
-    `📂 Choose a big category:`,
+    `📂 <b>Choose a big category:</b>`,
     "",
     ...bigCategories.map((bc) => {
       const count = bc.categories.reduce((s, c) => s + c._count.products, 0);
-      return `${bc.icon ?? "📦"} <b>${bc.name}</b> — ${count} products`;
+      return `${bc.icon ?? "📦"} <b>${bc.name} — ${count} products</b>`;
     }),
     "",
-    `${EMOJI.sparkles} ${bigCategories.length} categories · ${totalProducts} products total`,
+    `<b>${EMOJI.sparkles} ${bigCategories.length} categories · ${totalProducts} products total</b>`,
   ];
 
   const kb = new InlineKeyboard();
@@ -104,7 +104,7 @@ export async function showBigCategory(
   if (!bc) {
     await safeEditOrSend(
       ctx,
-      "⚠️ Big category not found or unavailable.",
+      `⚠️ <b>Big category not found or unavailable.</b>`,
       navRow(),
     );
     return showProducts(ctx);
@@ -138,7 +138,7 @@ export async function showBigCategory(
     `<b>${bc.icon ?? "📦"} ${bc.name}</b>`,
     bc.description ?? null,
     "",
-    `📂 Choose a category:`,
+    `📂 <b>Choose a category:</b>`,
   ]
     .filter((x): x is string => x !== null && x !== undefined)
     .join("\n");
@@ -176,7 +176,7 @@ export async function showCategoryProducts(
   if (!category) {
     await safeEditOrSend(
       ctx,
-      "⚠️ Category not found or unavailable.",
+      `⚠️ <b>Category not found or unavailable.</b>`,
       navRow(),
     );
     return showProducts(ctx);
@@ -222,7 +222,7 @@ export async function showCategoryProducts(
     "",
     `${EMOJI.sparkles} Page ${current}/${totalPages} · ${all.length} products`,
     "",
-    "Tap a product to buy it:",
+    `<b>Tap a product to buy it:</b>`,
   ].join("\n");
 
   const photoUrl = category.imageUrl

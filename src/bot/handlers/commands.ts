@@ -9,22 +9,22 @@ import { safeEditOrSend } from "../helpers/render";
 import { EMOJI } from "../emoji";
 
 const WELCOME_HTML = [
-  `${EMOJI.crown} <b>Welcome to Smith TOPUP</b> ${EMOJI.gem}`,
+  `${EMOJI.crown} <b>Welcome to Smith Top Up</b> ${EMOJI.logo}`,
   "",
-  `${EMOJI.sparkles} <i>Gaming top-ups &amp; subscriptions</i>`,
+  `${EMOJI.sparkles} <b>Gaming top-ups &amp; subscriptions</b>`,
   "",
-  `${EMOJI.shoppingBag} <b>Products</b> — Browse available products`,
-  `📦 <b>Orders</b> — View orders and order details`,
-  `${EMOJI.star} <b>Favourites</b> — Your saved products`,
-  `${EMOJI.money} <b>Payments</b> — Your payment history`,
-  `👤 <b>Profile</b> — Account overview`,
-  `${EMOJI.shield} <b>Support</b> — Contact customer assistance`,
+  `${EMOJI.shoppingBag} <b>Products — Browse available products</b>`,
+  `${EMOJI.gem} <b>Orders — View orders and order details</b>`,
+  `${EMOJI.star} <b>Favourites — Your saved products</b>`,
+  `${EMOJI.money} <b>Payments — Your payment history</b>`,
+  `👤 <b>Profile — Account overview</b>`,
+  `${EMOJI.shield} <b>Support — Contact customer assistance</b>`,
   "",
-  `${EMOJI.bell} Channel: ${CHANNELLINK}`,
-  `👥 Group: ${GROUPLINK}`,
-  `${EMOJI.shield} Support: ${SUPPORTLINK}`,
+  `${EMOJI.bell} <b>Channel: ${CHANNELLINK}</b>`,
+  `👥 <b>Group: ${GROUPLINK}</b>`,
+  `${EMOJI.shield} <b>Support: ${SUPPORTLINK}</b>`,
   "",
-  `${EMOJI.bolt} ፈጣን አውቶሜትድ አቅርቦት እና 100% ዋስትና ያለው አገልግሎት።`,
+  `<b>${EMOJI.bolt} ፈጣን አውቶሜትድ አቅርቦት እና 100% ዋስትና ያለው አገልግሎት።</b>`,
 ].join("\n");
 
 async function showWelcome(ctx: BotContext) {
@@ -39,7 +39,10 @@ async function showWelcome(ctx: BotContext) {
       reply_markup: inlineMainMenu(),
     });
   }
-  await ctx.reply("Choose an option below 👇", { reply_markup: replyMainMenu });
+  await ctx.reply(`<b>Choose an option below</b> 👇`, {
+    parse_mode: "HTML",
+    reply_markup: replyMainMenu,
+  });
 }
 
 async function showHome(ctx: BotContext) {
@@ -55,8 +58,8 @@ async function handleCancel(ctx: BotContext) {
   resetFlow(ctx);
   const hadFlow = Boolean(ctx.session.flow);
   await ctx.reply(
-    hadFlow ? "❌ Canceled. Back to the main menu." : "🏠 Main menu.",
-    { reply_markup: replyMainMenu },
+    hadFlow ? `❌ <b>Canceled. Back to the main menu.</b>` : `🏠 <b>Main menu.</b>`,
+    { parse_mode: "HTML", reply_markup: replyMainMenu },
   );
 }
 
@@ -67,11 +70,11 @@ async function showSupport(ctx: BotContext) {
     [
       `💬 <b>Support</b>`,
       "",
-      "We're here to help with any question or issue.",
+      `<b>We're here to help with any question or issue.</b>`,
       "",
-      `${EMOJI.flower} Direct support: ${SUPPORTLINK}`,
-      `${EMOJI.bell} Channel: ${CHANNELLINK}`,
-      `👥 Group: ${GROUPLINK}`,
+      `${EMOJI.flower} <b>Direct support: ${SUPPORTLINK}</b>`,
+      `${EMOJI.bell} <b>Channel: ${CHANNELLINK}</b>`,
+      `👥 <b>Group: ${GROUPLINK}</b>`,
     ].join("\n"),
     navRow(),
   );
@@ -83,7 +86,7 @@ async function showProfile(ctx: BotContext) {
   if (!user) {
     await safeEditOrSend(
       ctx,
-      "⚠️ Couldn't load your profile. Try /start again.",
+      `⚠️ <b>Couldn't load your profile. Try /start again.</b>`,
       navRow(),
     );
     return;
@@ -100,15 +103,15 @@ async function showProfile(ctx: BotContext) {
     [
       `👤 <b>Your Profile</b>`,
       "",
-      `🆔 Telegram ID: <code>${user.telegramId}</code>`,
-      user.username ? `🔗 @${user.username}` : null,
-      user.name ? `📝 Name: ${user.name}` : null,
+      `🆔 <b>Telegram ID: ${user.telegramId}</b>`,
+      user.username ? `🔗 <b>@${user.username}</b>` : null,
+      user.name ? `📝 <b>Name: ${user.name}</b>` : null,
       "",
-      `📦 Orders: ${orderCount}`,
-      `${EMOJI.star} Favourites: ${favCount}`,
-      `${EMOJI.money} Payments: ${paymentCount}`,
+      `📦 <b>Orders: ${orderCount}</b>`,
+      `${EMOJI.star} <b>Favourites: ${favCount}</b>`,
+      `${EMOJI.money} <b> Payments: ${paymentCount}</b>`,
       "",
-      `${EMOJI.calendar} Joined: ${user.createdAt.toLocaleDateString()}`,
+      `${EMOJI.calendar} <b>Joined: ${user.createdAt.toLocaleDateString()}</b>`,
     ]
       .filter(Boolean)
       .join("\n"),
