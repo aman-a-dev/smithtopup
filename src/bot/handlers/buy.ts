@@ -1,22 +1,18 @@
 import type { Bot } from "grammy";
 import prisma from "@/lib/prisma";
 import { formatPrice } from "@/lib/utils";
-import {
-  PAYMENTNAME,
-  PAYMENTNUMBER,
-  SUPPORTLINK,
-} from "@/lib/constants";
+import { PAYMENTNAME, PAYMENTNUMBER, SUPPORTLINK } from "@/lib/constants";
 import type { BotContext, FlowField } from "../context";
 import {
   confirmPlayerKeyboard,
   paymentKeyboard,
   successKeyboard,
-  failureKeyboard,
   navRow,
 } from "../keyboards";
 import { resetFlow, setFlow } from "../session";
 import { publicUrl } from "../assets";
 import { safeEditOrSend } from "../helpers/render";
+import { EMOJI } from "../emoji";
 import {
   validatePlayerForProductBot,
   getProductRequirementsBot,
@@ -39,7 +35,11 @@ export async function startBuyFlow(
   });
 
   if (!product) {
-    await safeEditOrSend(ctx, "⚠️ This product is no longer available.", navRow());
+    await safeEditOrSend(
+      ctx,
+      "⚠️ This product is no longer available.",
+      navRow(),
+    );
     return;
   }
 
@@ -113,11 +113,14 @@ async function startVoucherPurchase(
 ) {
   const user = ctx.state.user;
   if (!user) {
-    await safeEditOrSend(ctx, "⚠️ Couldn't load your account. Try /start.", navRow());
+    await safeEditOrSend(
+      ctx,
+      "⚠️ Couldn't load your account. Try /start.",
+      navRow(),
+    );
     return;
   }
 
-  // Create the order immediately — no player verification.
   const created = await createAwaitingOrderBot({
     userId: user.id,
     productId: product.id,
@@ -147,12 +150,12 @@ async function startVoucherPurchase(
   });
 
   const payText = [
-    "💳 <b>Complete payment</b>",
+    `${EMOJI.gem} <b>Complete payment</b>`,
     "",
     `You're buying <b>1× ${product.name}</b> — a digital voucher.`,
     "",
     `Please pay <b>${formatPrice(created.totalAmountEtb)}</b> to:`,
-    `📱 <code>${PAYMENTNUMBER}</code> — ${PAYMENTNAME}`,
+    `${EMOJI.pin} <code>${PAYMENTNUMBER}</code> — ${PAYMENTNAME}`,
     "",
     "Steps:",
     "a. Open Telebirr",
@@ -189,10 +192,10 @@ async function askForField(
   if (!field) return;
 
   const caption = [
-    `🚚 <b>Enter delivery details</b>`,
+    `${EMOJI.sparkles} <b>Enter delivery details</b>`,
     "",
     `📦 Package: ${productName}`,
-    `💰 Price: ${formatPrice(priceEtb)}`,
+    `${EMOJI.money} Price: ${formatPrice(priceEtb)}`,
     "",
     `Please enter <b>${field.label}</b>.`,
   ].join("\n");
@@ -294,7 +297,7 @@ async function verifyPlayer(
   });
 
   const lines = [
-    "✅ <b>Player ID verified</b>",
+    `${EMOJI.check} <b>Player ID verified</b>`,
     "",
     `🆔 Name: <b>${result.player.name}</b>`,
     `🔢 ID: <code>${result.player.id}</code>`,
@@ -337,7 +340,6 @@ async function handleConfirm(ctx: BotContext) {
     return;
   }
 
-  // Ack the callback FIRST (3s Telegram timeout) then do the work.
   await ctx.answerCallbackQuery().catch(() => null);
 
   const created = await createAwaitingOrderBot({
@@ -363,10 +365,10 @@ async function handleConfirm(ctx: BotContext) {
   });
 
   const payText = [
-    "💳 <b>Complete payment</b>",
+    `${EMOJI.gem} <b>Complete payment</b>`,
     "",
     `Please pay <b>${formatPrice(created.totalAmountEtb)}</b> to:`,
-    `📱 <code>${PAYMENTNUMBER}</code> — ${PAYMENTNAME}`,
+    `${EMOJI.pin} <code>${PAYMENTNUMBER}</code> — ${PAYMENTNAME}`,
     "",
     "Steps:",
     "a. Open Telebirr",
@@ -419,19 +421,18 @@ async function handleReceiptInput(ctx: BotContext, text: string) {
     /* ignore */
   }
 
-  // ── Success (including review) ──
   if (result.ok) {
     resetFlow(ctx);
 
     const lines = [
-      "✅ <b>Order placed successfully</b>",
+      `${EMOJI.check} <b>Order placed successfully</b> ${EMOJI.party}`,
       "",
       `🧾 Reference: <code>${result.reference}</code>`,
-      `📊 Status: ${humanStatus(result.orderStatus)}`,
+      `${EMOJI.sparkles} Status: ${humanStatus(result.orderStatus)}`,
     ];
 
     if (result.vouchers && result.vouchers.length > 0) {
-      lines.push("", "🎟 <b>Your voucher code(s)</b>");
+      lines.push("", `${EMOJI.gem} <b>Your voucher code(s)</b>`);
       for (const v of result.vouchers) {
         lines.push(`<code>${v.code}</code>`);
         if (v.serialNumber) lines.push(`   SN: <code>${v.serialNumber}</code>`);
@@ -464,10 +465,10 @@ async function handleReceiptInput(ctx: BotContext, text: string) {
     return true;
   }
 
-  // ── Retriable failure — keep the flow so user can retry ──
+  // Retriable failure
   await ctx.reply(
     [
-      "⚠️ <b>We couldn't verify that receipt</b>",
+      `⚠️ <b>We couldn't verify that receipt</b>`,
       "",
       result.error,
       "",

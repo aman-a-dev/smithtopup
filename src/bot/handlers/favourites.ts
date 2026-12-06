@@ -6,6 +6,7 @@ import type { BotContext } from "../context";
 import { navRow } from "../keyboards";
 import { resetFlow } from "../session";
 import { safeEditOrSend } from "../helpers/render";
+import { EMOJI } from "../emoji";
 
 export async function showFavourites(ctx: BotContext) {
   resetFlow(ctx);
@@ -23,13 +24,13 @@ export async function showFavourites(ctx: BotContext) {
   if (!favs.length) {
     await safeEditOrSend(
       ctx,
-      "⭐ You haven't favourited any products yet.",
+      `${EMOJI.star} You haven't favourited any products yet.`,
       navRow(),
     );
     return;
   }
 
-  const lines = ["⭐ <b>Your favourites</b>", ""];
+  const lines = [`${EMOJI.star} <b>Your favourites</b>`, ""];
   const kb = new InlineKeyboard();
   for (const f of favs) {
     lines.push(

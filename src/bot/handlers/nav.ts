@@ -1,5 +1,4 @@
 import type { Bot } from "grammy";
-import { replyMainMenu } from "../keyboards";
 import type { BotContext } from "../context";
 import { resetFlow } from "../session";
 import { showHome, showSupport, showProfile } from "./commands";

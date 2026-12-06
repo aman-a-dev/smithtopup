@@ -19,10 +19,6 @@ import {
   IconCreditCard,
 } from "@tabler/icons-react";
 import { getUserDetails, type AdminUserDetails } from "@/actions/admin";
-import type {
-  OrderStatus,
-  PaymentStatus,
-} from "@/generated/prisma/enums";
 
 interface UserDetailsDialogProps {
   userId: string;

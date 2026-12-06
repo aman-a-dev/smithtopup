@@ -6,6 +6,7 @@ import { productsKeyboard, navRow } from "../keyboards";
 import { resetFlow, setFlow } from "../session";
 import { safeEditOrSend } from "../helpers/render";
 import { publicUrl } from "../assets";
+import { EMOJI } from "../emoji";
 
 const PER_PAGE = 7;
 
@@ -13,7 +14,8 @@ export async function showProducts(
   ctx: BotContext,
   opts: { bigCategoryId?: string; categoryId?: string; page?: number } = {},
 ): Promise<void> {
-  if (opts.categoryId) return showCategoryProducts(ctx, opts.categoryId, opts.page ?? 1);
+  if (opts.categoryId)
+    return showCategoryProducts(ctx, opts.categoryId, opts.page ?? 1);
   if (opts.bigCategoryId) return showBigCategory(ctx, opts.bigCategoryId);
 
   resetFlow(ctx);
@@ -27,7 +29,9 @@ export async function showProducts(
       categories: {
         where: { isActive: true },
         select: {
-          _count: { select: { products: { where: { isActive: true, inStock: true } } } },
+          _count: {
+            select: { products: { where: { isActive: true, inStock: true } } },
+          },
         },
       },
     },
@@ -36,7 +40,7 @@ export async function showProducts(
   if (!bigCategories.length) {
     await safeEditOrSend(
       ctx,
-      "🛍 <b>Shop all products</b>\n\nNo categories available right now.",
+      `${EMOJI.shoppingBag} <b>Shop all products</b>\n\nNo categories available right now.`,
       navRow(),
     );
     return;
@@ -48,16 +52,16 @@ export async function showProducts(
   );
 
   const lines = [
-    "🛍 <b>Shop all products</b>",
+    `${EMOJI.shoppingBag} <b>Shop all products</b>`,
     "",
-    "📂 Choose a big category:",
+    `📂 Choose a big category:`,
     "",
     ...bigCategories.map((bc) => {
       const count = bc.categories.reduce((s, c) => s + c._count.products, 0);
       return `${bc.icon ?? "📦"} <b>${bc.name}</b> — ${count} products`;
     }),
     "",
-    `📊 ${bigCategories.length} categories · ${totalProducts} products total`,
+    `${EMOJI.sparkles} ${bigCategories.length} categories · ${totalProducts} products total`,
   ];
 
   const kb = new InlineKeyboard();
@@ -87,14 +91,22 @@ export async function showBigCategory(
         where: { isActive: true },
         orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
         include: {
-          _count: { select: { products: { where: { isActive: true, inStock: true } } } },
+          _count: {
+            select: {
+              products: { where: { isActive: true, inStock: true } },
+            },
+          },
         },
       },
     },
   });
 
   if (!bc) {
-    await safeEditOrSend(ctx, "⚠️ Big category not found or unavailable.", navRow());
+    await safeEditOrSend(
+      ctx,
+      "⚠️ Big category not found or unavailable.",
+      navRow(),
+    );
     return showProducts(ctx);
   }
 
@@ -118,14 +130,18 @@ export async function showBigCategory(
     const icon = cat.icon ?? "🎮";
     kb.text(`${icon} ${cat.name} (${cat._count.products})`, `cat:${cat.id}`).row();
   }
-  kb.text("◀ Back", "nav:back").text("✖ Cancel", "nav:cancel").text("🏠 Home", "nav:home");
+  kb.text("◀ Back", "nav:back")
+    .text("✖ Cancel", "nav:cancel")
+    .text("🏠 Home", "nav:home");
 
   const lines = [
     `<b>${bc.icon ?? "📦"} ${bc.name}</b>`,
     bc.description ?? null,
     "",
-    "📂 Choose a category:",
-  ].filter((x): x is string => x !== null && x !== undefined).join("\n");
+    `📂 Choose a category:`,
+  ]
+    .filter((x): x is string => x !== null && x !== undefined)
+    .join("\n");
 
   const photoUrl = bc.imageUrl
     ? `https://shop2topup.com/api/public/img/${bc.imageUrl}?w=800&q=80`
@@ -147,7 +163,9 @@ export async function showCategoryProducts(
   const category = await prisma.category.findFirst({
     where: { id: categoryId, isActive: true },
     include: {
-      bigCategory: { select: { id: true, name: true, icon: true, imageUrl: true } },
+      bigCategory: {
+        select: { id: true, name: true, icon: true, imageUrl: true },
+      },
       products: {
         where: { isActive: true, inStock: true },
         orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
@@ -156,7 +174,11 @@ export async function showCategoryProducts(
   });
 
   if (!category) {
-    await safeEditOrSend(ctx, "⚠️ Category not found or unavailable.", navRow());
+    await safeEditOrSend(
+      ctx,
+      "⚠️ Category not found or unavailable.",
+      navRow(),
+    );
     return showProducts(ctx);
   }
 
@@ -184,7 +206,11 @@ export async function showCategoryProducts(
   }
 
   const kb = productsKeyboard(
-    slice.map((p) => ({ id: p.id, name: p.name, priceEtb: Number(p.sellPriceEtb) })),
+    slice.map((p) => ({
+      id: p.id,
+      name: p.name,
+      priceEtb: Number(p.sellPriceEtb),
+    })),
     categoryId,
     current,
     totalPages,
@@ -194,7 +220,7 @@ export async function showCategoryProducts(
     `<b>${category.icon ?? "🎮"} ${category.name}</b>`,
     `<i>${category.bigCategory.icon ?? "📦"} ${category.bigCategory.name}</i>`,
     "",
-    `Page ${current}/${totalPages} · ${all.length} products`,
+    `${EMOJI.sparkles} Page ${current}/${totalPages} · ${all.length} products`,
     "",
     "Tap a product to buy it:",
   ].join("\n");

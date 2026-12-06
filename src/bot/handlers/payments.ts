@@ -5,6 +5,7 @@ import type { BotContext } from "../context";
 import { navRow } from "../keyboards";
 import { resetFlow } from "../session";
 import { safeEditOrSend } from "../helpers/render";
+import { EMOJI } from "../emoji";
 
 export async function showPayments(ctx: BotContext) {
   resetFlow(ctx);
@@ -19,11 +20,15 @@ export async function showPayments(ctx: BotContext) {
   });
 
   if (!payments.length) {
-    await safeEditOrSend(ctx, "💳 You haven't made any payments yet.", navRow());
+    await safeEditOrSend(
+      ctx,
+      `${EMOJI.money} You haven't made any payments yet.`,
+      navRow(),
+    );
     return;
   }
 
-  const lines = ["💳 <b>Your recent payments</b>", ""];
+  const lines = [`${EMOJI.money} <b>Your recent payments</b>`, ""];
   for (const p of payments) {
     lines.push(
       `🧾 <code>${p.receiptReference.slice(0, 24)}</code>\n` +

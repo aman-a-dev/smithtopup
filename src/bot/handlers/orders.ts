@@ -6,6 +6,7 @@ import type { BotContext } from "../context";
 import { navRow } from "../keyboards";
 import { resetFlow } from "../session";
 import { safeEditOrSend } from "../helpers/render";
+import { EMOJI } from "../emoji";
 
 export async function showOrders(ctx: BotContext) {
   resetFlow(ctx);
@@ -20,23 +21,30 @@ export async function showOrders(ctx: BotContext) {
   });
 
   if (!orders.length) {
-    await safeEditOrSend(ctx, "📦 You haven't placed any orders yet.", navRow());
+    await safeEditOrSend(
+      ctx,
+      `📦 You haven't placed any orders yet.`,
+      navRow(),
+    );
     return;
   }
 
-  const lines = ["📦 <b>Your recent orders</b>", ""];
+  const lines = [`📦 <b>Your recent orders</b>`, ""];
   for (const o of orders) {
     lines.push(
       `🧾 <code>${o.reference}</code>\n` +
       `   ${humanStatus(o.status)} · ${formatPrice(Number(o.totalAmountEtb))} · ${o.createdAt.toLocaleDateString()}`,
     );
   }
-  lines.push("", "Tap an order below to view details.");
+  lines.push("", `${EMOJI.eyes} Tap an order below to view details.`);
 
   const kb = new InlineKeyboard();
   const recent = orders.slice(0, 5);
   for (const o of recent) {
-    kb.text(`${o.reference.slice(-8)} · ${humanStatus(o.status)}`, `order:view:${o.id}`).row();
+    kb.text(
+      `${o.reference.slice(-8)} · ${humanStatus(o.status)}`,
+      `order:view:${o.id}`,
+    ).row();
   }
   kb.text("🏠 Home", "nav:home");
 
@@ -60,13 +68,15 @@ async function viewOrder(ctx: BotContext, orderId: string) {
     `📦 <b>Order ${order.reference}</b>`,
     "",
     `Status: <b>${humanStatus(order.status)}</b>`,
-    `Total: ${formatPrice(Number(order.totalAmountEtb))}`,
-    `Placed: ${order.createdAt.toLocaleString()}`,
+    `${EMOJI.money} Total: ${formatPrice(Number(order.totalAmountEtb))}`,
+    `${EMOJI.calendar} Placed: ${order.createdAt.toLocaleString()}`,
     "",
     "<b>Items:</b>",
   ];
   for (const i of order.items) {
-    lines.push(`• ${i.productName} × ${i.quantity} — ${formatPrice(Number(i.unitPriceEtb) * i.quantity)}`);
+    lines.push(
+      `• ${i.productName} × ${i.quantity} — ${formatPrice(Number(i.unitPriceEtb) * i.quantity)}`,
+    );
     if (i.playerName) lines.push(`  Player: ${i.playerName}`);
     if (i.playerId) lines.push(`  ID: ${i.playerId}`);
   }
@@ -93,5 +103,9 @@ export function registerOrders(bot: Bot<BotContext>) {
 }
 
 function humanStatus(s: string) {
-  return s.toLowerCase().split("_").map((w) => w[0].toUpperCase() + w.slice(1)).join(" ");
+  return s
+    .toLowerCase()
+    .split("_")
+    .map((w) => w[0].toUpperCase() + w.slice(1))
+    .join(" ");
 }

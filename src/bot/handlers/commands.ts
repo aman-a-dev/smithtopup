@@ -1,36 +1,30 @@
 import type { Bot } from "grammy";
 import prisma from "@/lib/prisma";
-import {
-  PAYMENTNAME,
-  PAYMENTNUMBER,
-  SUPPORTLINK,
-  CHANNELLINK,
-  GROUPLINK,
-} from "@/lib/constants";
-import { formatPrice } from "@/lib/utils";
+import { SUPPORTLINK, CHANNELLINK, GROUPLINK } from "@/lib/constants";
 import type { BotContext } from "../context";
 import { replyMainMenu, inlineMainMenu, navRow } from "../keyboards";
 import { resetFlow } from "../session";
 import { sendAssetPhoto } from "../assets";
 import { safeEditOrSend } from "../helpers/render";
+import { EMOJI } from "../emoji";
 
 const WELCOME_HTML = [
-  "👋 <b>Welcome to Smith TOPUP</b> 🛍",
+  `${EMOJI.crown} <b>Welcome to Smith TOPUP</b> ${EMOJI.gem}`,
   "",
-  "⚪️ <i>Gaming top-ups &amp; subscriptions</i>",
+  `${EMOJI.sparkles} <i>Gaming top-ups &amp; subscriptions</i>`,
   "",
-  "🏪 <b>Products</b> — Browse available products",
-  "📦 <b>Orders</b> — View orders and order details",
-  "⭐ <b>Favourites</b> — Your saved products",
-  "💳 <b>Payments</b> — Your payment history",
-  "👤 <b>Profile</b> — Account overview",
-  "💬 <b>Support</b> — Contact customer assistance",
+  `${EMOJI.shoppingBag} <b>Products</b> — Browse available products`,
+  `📦 <b>Orders</b> — View orders and order details`,
+  `${EMOJI.star} <b>Favourites</b> — Your saved products`,
+  `${EMOJI.money} <b>Payments</b> — Your payment history`,
+  `👤 <b>Profile</b> — Account overview`,
+  `${EMOJI.shield} <b>Support</b> — Contact customer assistance`,
   "",
-  `📢 Channel: ${CHANNELLINK}`,
+  `${EMOJI.bell} Channel: ${CHANNELLINK}`,
   `👥 Group: ${GROUPLINK}`,
-  `🆘 Support: ${SUPPORTLINK}`,
+  `${EMOJI.shield} Support: ${SUPPORTLINK}`,
   "",
-  "⚡ ፈጣን አውቶሜትድ አቅርቦት እና 100% ዋስትና ያለው አገልግሎት።",
+  `${EMOJI.bolt} ፈጣን አውቶሜትድ አቅርቦት እና 100% ዋስትና ያለው አገልግሎት።`,
 ].join("\n");
 
 async function showWelcome(ctx: BotContext) {
@@ -40,14 +34,21 @@ async function showWelcome(ctx: BotContext) {
     reply_markup: inlineMainMenu(),
   });
   if (!sent) {
-    await ctx.reply(WELCOME_HTML, { parse_mode: "HTML", reply_markup: inlineMainMenu() });
+    await ctx.reply(WELCOME_HTML, {
+      parse_mode: "HTML",
+      reply_markup: inlineMainMenu(),
+    });
   }
   await ctx.reply("Choose an option below 👇", { reply_markup: replyMainMenu });
 }
 
 async function showHome(ctx: BotContext) {
   resetFlow(ctx);
-  await safeEditOrSend(ctx, "🏠 <b>Main Menu</b>\n\nWhat would you like to do?", inlineMainMenu());
+  await safeEditOrSend(
+    ctx,
+    `🏠 <b>Main Menu</b>\n\n${EMOJI.sparkles} What would you like to do?`,
+    inlineMainMenu(),
+  );
 }
 
 async function handleCancel(ctx: BotContext) {
@@ -64,12 +65,12 @@ async function showSupport(ctx: BotContext) {
   await safeEditOrSend(
     ctx,
     [
-      "💬 <b>Support</b>",
+      `💬 <b>Support</b>`,
       "",
       "We're here to help with any question or issue.",
       "",
-      `🆘 Direct support: ${SUPPORTLINK}`,
-      `📢 Channel: ${CHANNELLINK}`,
+      `${EMOJI.flower} Direct support: ${SUPPORTLINK}`,
+      `${EMOJI.bell} Channel: ${CHANNELLINK}`,
       `👥 Group: ${GROUPLINK}`,
     ].join("\n"),
     navRow(),
@@ -80,7 +81,11 @@ async function showProfile(ctx: BotContext) {
   resetFlow(ctx);
   const user = ctx.state.user;
   if (!user) {
-    await safeEditOrSend(ctx, "⚠️ Couldn't load your profile. Try /start again.", navRow());
+    await safeEditOrSend(
+      ctx,
+      "⚠️ Couldn't load your profile. Try /start again.",
+      navRow(),
+    );
     return;
   }
 
@@ -93,18 +98,20 @@ async function showProfile(ctx: BotContext) {
   await safeEditOrSend(
     ctx,
     [
-      "👤 <b>Your Profile</b>",
+      `👤 <b>Your Profile</b>`,
       "",
       `🆔 Telegram ID: <code>${user.telegramId}</code>`,
       user.username ? `🔗 @${user.username}` : null,
       user.name ? `📝 Name: ${user.name}` : null,
       "",
       `📦 Orders: ${orderCount}`,
-      `⭐ Favourites: ${favCount}`,
-      `💳 Payments: ${paymentCount}`,
+      `${EMOJI.star} Favourites: ${favCount}`,
+      `${EMOJI.money} Payments: ${paymentCount}`,
       "",
-      `📅 Joined: ${user.createdAt.toLocaleDateString()}`,
-    ].filter(Boolean).join("\n"),
+      `${EMOJI.calendar} Joined: ${user.createdAt.toLocaleDateString()}`,
+    ]
+      .filter(Boolean)
+      .join("\n"),
     navRow(),
   );
 }

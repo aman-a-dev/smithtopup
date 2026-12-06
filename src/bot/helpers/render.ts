@@ -39,8 +39,8 @@ export async function safeEditOrSend(
         const msg = ctx.callbackQuery.message;
         const hasMedia = Boolean(
           msg &&
-            (("photo" in msg && msg.photo) ||
-              ("animation" in msg && msg.animation)),
+          (("photo" in msg && msg.photo) ||
+            ("animation" in msg && msg.animation)),
         );
 
         if (hasMedia) {
