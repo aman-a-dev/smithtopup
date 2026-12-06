@@ -34,7 +34,11 @@ export async function showProducts(
   });
 
   if (!bigCategories.length) {
-    await safeEditOrSend(ctx, "🛍 <b>Shop all products</b>\n\nNo categories available right now.", navRow());
+    await safeEditOrSend(
+      ctx,
+      "🛍 <b>Shop all products</b>\n\nNo categories available right now.",
+      navRow(),
+    );
     return;
   }
 
@@ -63,8 +67,13 @@ export async function showProducts(
   }
   kb.text("🏠 Home", "nav:home");
 
-  const photoUrl = publicUrl("hero.png") ?? undefined;
-  await safeEditOrSend(ctx, lines.join("\n"), kb, photoUrl);
+  const heroUrl = publicUrl("hero.png");
+  await safeEditOrSend(
+    ctx,
+    lines.join("\n"),
+    kb,
+    heroUrl ? { type: "photo", url: heroUrl } : undefined,
+  );
 }
 
 export async function showBigCategory(
@@ -96,7 +105,11 @@ export async function showBigCategory(
   });
 
   if (!bc.categories.length) {
-    await safeEditOrSend(ctx, `<b>${bc.icon ?? "📦"} ${bc.name}</b>\n\nNo categories available right now.`, navRow());
+    await safeEditOrSend(
+      ctx,
+      `<b>${bc.icon ?? "📦"} ${bc.name}</b>\n\nNo categories available right now.`,
+      navRow(),
+    );
     return;
   }
 
@@ -114,12 +127,16 @@ export async function showBigCategory(
     "📂 Choose a category:",
   ].filter((x): x is string => x !== null && x !== undefined).join("\n");
 
-  // Big Category image
   const photoUrl = bc.imageUrl
     ? `https://shop2topup.com/api/public/img/${bc.imageUrl}?w=800&q=80`
-    : undefined;
+    : null;
 
-  await safeEditOrSend(ctx, lines, kb, photoUrl);
+  await safeEditOrSend(
+    ctx,
+    lines,
+    kb,
+    photoUrl ? { type: "photo", url: photoUrl } : undefined,
+  );
 }
 
 export async function showCategoryProducts(
@@ -158,7 +175,11 @@ export async function showCategoryProducts(
   });
 
   if (!all.length) {
-    await safeEditOrSend(ctx, `<b>${category.icon ?? "🎮"} ${category.name}</b>\n\nNo products available right now.`, navRow());
+    await safeEditOrSend(
+      ctx,
+      `<b>${category.icon ?? "🎮"} ${category.name}</b>\n\nNo products available right now.`,
+      navRow(),
+    );
     return;
   }
 
@@ -178,14 +199,18 @@ export async function showCategoryProducts(
     "Tap a product to buy it:",
   ].join("\n");
 
-  // Category image, fallback to Big Category image
   const photoUrl = category.imageUrl
     ? `https://shop2topup.com/api/public/img/${category.imageUrl}?w=800&q=80`
     : category.bigCategory.imageUrl
       ? `https://shop2topup.com/api/public/img/${category.bigCategory.imageUrl}?w=800&q=80`
-      : undefined;
+      : null;
 
-  await safeEditOrSend(ctx, lines, kb, photoUrl);
+  await safeEditOrSend(
+    ctx,
+    lines,
+    kb,
+    photoUrl ? { type: "photo", url: photoUrl } : undefined,
+  );
 }
 
 async function handleProductSelect(ctx: BotContext, productId: string) {

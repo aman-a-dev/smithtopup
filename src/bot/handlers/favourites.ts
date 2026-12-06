@@ -5,6 +5,7 @@ import { formatPrice } from "@/lib/utils";
 import type { BotContext } from "../context";
 import { navRow } from "../keyboards";
 import { resetFlow } from "../session";
+import { safeEditOrSend } from "../helpers/render";
 
 export async function showFavourites(ctx: BotContext) {
   resetFlow(ctx);
@@ -20,9 +21,11 @@ export async function showFavourites(ctx: BotContext) {
   });
 
   if (!favs.length) {
-    await ctx.reply("⭐ You haven't favourited any products yet.", {
-      reply_markup: navRow(),
-    });
+    await safeEditOrSend(
+      ctx,
+      "⭐ You haven't favourited any products yet.",
+      navRow(),
+    );
     return;
   }
 
@@ -36,24 +39,20 @@ export async function showFavourites(ctx: BotContext) {
   }
   kb.text("🏠 Home", "nav:home");
 
-  await ctx.reply(lines.join("\n"), {
-    parse_mode: "HTML",
-    reply_markup: kb,
-  });
+  await safeEditOrSend(ctx, lines.join("\n"), kb);
 }
 
 export function registerFavourites(bot: Bot<BotContext>) {
   bot.command("favourites", showFavourites);
 
   bot.callbackQuery(/^fav:remove:(.+)$/, async (ctx) => {
-    await ctx.answerCallbackQuery();
+    await ctx.answerCallbackQuery().catch(() => null);
     const user = ctx.state.user;
     if (!user) return;
     const productId = ctx.match[1];
     await prisma.favourite
       .delete({ where: { userId_productId: { userId: user.id, productId } } })
       .catch(() => null);
-    await ctx.reply("✅ Removed from favourites.", { reply_markup: navRow() });
     await showFavourites(ctx);
   });
 }

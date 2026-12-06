@@ -3,15 +3,20 @@
 import prisma from "@/lib/prisma";
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   verifyReceipt,
   getVerificationStatus,
   LinksEtError,
-  type Receipt,
   type VerifySuccess,
+  type VerificationStatusResponse,
 } from "@/lib/payment";
-import { validatePlayer, createOrder as createShopOrder } from "@/lib/shop2topup";
+import {
+  validatePlayer,
+  createOrder as createShopOrder,
+  type OrderItem as ShopOrder,
+} from "@/lib/shop2topup";
+import { PAYMENTNAME, PAYMENTNUMBER } from "@/lib/constants";
 import type { OrderStatus } from "@/generated/prisma/enums";
 
 // ─────────────────────────────────────────────
@@ -22,6 +27,7 @@ export async function getProductRequirementsBot(productId: string) {
   const product = await prisma.product.findFirst({
     where: { id: productId, isActive: true, inStock: true },
     select: {
+      productType: true,
       category: {
         select: {
           requirementFields: { orderBy: { sortOrder: "asc" } },
@@ -29,7 +35,18 @@ export async function getProductRequirementsBot(productId: string) {
       },
     },
   });
-  return product?.category.requirementFields ?? [];
+  if (!product) return [];
+  // Vouchers have no player fields.
+  if (product.productType === "VOUCHER") return [];
+  return product.category.requirementFields;
+}
+
+export async function getProductTypeBot(productId: string) {
+  const product = await prisma.product.findFirst({
+    where: { id: productId, isActive: true, inStock: true },
+    select: { productType: true },
+  });
+  return product?.productType ?? null;
 }
 
 // ─────────────────────────────────────────────
@@ -53,15 +70,23 @@ export async function validatePlayerForProductBot(
 
   const product = await prisma.product.findFirst({
     where: { id: parsed.data.productId, isActive: true, inStock: true },
-    select: { providerItemId: true },
+    select: { providerItemId: true, productType: true },
   });
   if (!product) return { ok: false, error: "Product unavailable." };
-  if (!product.providerItemId) return { ok: false, error: "This product cannot be verified." };
+
+  // Vouchers have nothing to validate.
+  if (product.productType === "VOUCHER") {
+    return { ok: true, player: { id: "", name: "", region: null } };
+  }
+  if (!product.providerItemId) {
+    return { ok: false, error: "This product cannot be verified." };
+  }
 
   const reqs = parsed.data.requirements;
   const primaryIdKey =
-    Object.keys(reqs).find((k) => ["player_id", "uid", "id"].includes(k.toLowerCase())) ??
-    Object.keys(reqs)[0];
+    Object.keys(reqs).find((k) =>
+      ["player_id", "uid", "id"].includes(k.toLowerCase()),
+    ) ?? Object.keys(reqs)[0];
   const playerId = primaryIdKey ? reqs[primaryIdKey] : "";
 
   const extra = { ...reqs };
@@ -75,8 +100,17 @@ export async function validatePlayerForProductBot(
       ...(hasExtras ? { requirements: extra } : {}),
     });
 
-    const player = (response as { player?: { player_id: string; player_name: string; region?: string } }).player;
-    if (!player) return { ok: false, error: "Player not found. Please double-check your ID." };
+    const player = (
+      response as {
+        player?: { player_id: string; player_name: string; region?: string };
+      }
+    ).player;
+    if (!player) {
+      return {
+        ok: false,
+        error: "Player not found. Please double-check your ID.",
+      };
+    }
 
     return {
       ok: true,
@@ -109,13 +143,14 @@ function mapShopError(err: unknown): string {
 }
 
 // ─────────────────────────────────────────────
-// Order creation (Option A — AWAITING_PAYMENT first)
+// Order creation (AWAITING_PAYMENT first)
 // ─────────────────────────────────────────────
 
 const createOrderSchema = z.object({
   userId: z.string().min(1),
   productId: z.string().min(1),
   quantity: z.number().int().min(1).max(99),
+  // Empty object = voucher (no player fields).
   requirements: z.record(z.string(), z.string().min(1)),
   playerName: z.string().optional(),
   playerRegion: z.string().optional(),
@@ -136,23 +171,18 @@ export async function createAwaitingOrderBot(
     include: { category: { include: { bigCategory: true } } },
   });
   if (!product) return { ok: false, error: "Product unavailable." };
-  if (!product.providerItemId) return { ok: false, error: "This product cannot be fulfilled online." };
+  if (!product.providerItemId) {
+    return { ok: false, error: "This product cannot be fulfilled online." };
+  }
 
   const total = product.sellPriceEtb.mul(parsed.data.quantity);
+  const { playerId, serverId } = extractPlayerFields(parsed.data.requirements);
 
-  const primaryIdKey =
-    Object.keys(parsed.data.requirements).find((k) =>
-      ["player_id", "uid", "id"].includes(k.toLowerCase()),
-    ) ?? Object.keys(parsed.data.requirements)[0];
-  const playerIdVal = primaryIdKey ? String(parsed.data.requirements[primaryIdKey]).trim() : null;
-  const serverIdVal =
-    parsed.data.requirements.server ??
-    parsed.data.requirements.zone_id ??
-    parsed.data.requirements.region ??
-    null;
-
-  const reference = `ORD-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
-  const providerOrderId = crypto.randomUUID();
+  const reference = `ORD-${Date.now().toString(36).toUpperCase()}-${Math.random()
+    .toString(36)
+    .slice(2, 6)
+    .toUpperCase()}`;
+  const providerOrderId = randomUUID();
 
   const order = await prisma.order.create({
     data: {
@@ -166,8 +196,8 @@ export async function createAwaitingOrderBot(
           productName: product.name,
           categoryName: product.category.name,
           bigCategoryName: product.category.bigCategory.name,
-          playerId: playerIdVal,
-          serverId: serverIdVal,
+          playerId,
+          serverId,
           requirements: parsed.data.requirements,
           playerName: parsed.data.playerName ?? null,
           playerRegion: parsed.data.playerRegion ?? null,
@@ -189,8 +219,25 @@ export async function createAwaitingOrderBot(
   };
 }
 
+function extractPlayerFields(requirements: Record<string, string>) {
+  const keys = Object.keys(requirements);
+  if (keys.length === 0) return { playerId: null, serverId: null };
+
+  const primaryIdKey =
+    keys.find((k) => ["player_id", "uid", "id"].includes(k.toLowerCase())) ??
+    keys[0];
+
+  const playerId = primaryIdKey
+    ? String(requirements[primaryIdKey]).trim() || null
+    : null;
+  const serverId =
+    requirements.server ?? requirements.zone_id ?? requirements.region ?? null;
+
+  return { playerId, serverId };
+}
+
 // ─────────────────────────────────────────────
-// Receipt submission (Option A — full state machine)
+// Receipt submission + fulfilment (mirrors user.ts)
 // ─────────────────────────────────────────────
 
 const submitReceiptSchema = z.object({
@@ -199,8 +246,20 @@ const submitReceiptSchema = z.object({
   receiptInput: z.string().min(1),
 });
 
+export type DeliveredVoucherBot = {
+  code: string;
+  serialNumber: string | null;
+  expiryDate: string | null;
+};
+
 export type SubmitReceiptBotResult =
-  | { ok: true; reference: string; orderStatus: OrderStatus; warning?: "REVIEW" }
+  | {
+    ok: true;
+    reference: string;
+    orderStatus: OrderStatus;
+    warning?: "REVIEW";
+    vouchers?: DeliveredVoucherBot[];
+  }
   | { ok: false; error: string; code?: string };
 
 export async function submitReceiptForOrderBot(
@@ -212,215 +271,412 @@ export async function submitReceiptForOrderBot(
   const order = await prisma.order.findFirst({
     where: { id: parsed.data.orderId, userId: parsed.data.userId },
     include: {
-      items: { include: { product: { select: { providerItemId: true } } } },
+      items: {
+        include: {
+          product: {
+            include: { category: { include: { bigCategory: true } } },
+          },
+        },
+      },
       payment: true,
     },
   });
 
   if (!order) return { ok: false, error: "Order not found." };
-  if (order.status !== "AWAITING_PAYMENT") {
-    return { ok: false, error: `Order is already ${order.status.toLowerCase().replace(/_/g, " ")}.` };
-  }
+
+  // Idempotent replay.
   if (order.payment) {
-    return { ok: false, error: "A receipt was already submitted for this order." };
+    const vouchers = await collectVouchers(order.items[0]?.id);
+    return {
+      ok: true,
+      reference: order.reference,
+      orderStatus: order.status,
+      warning: order.status === "MANUAL_REVIEW" ? "REVIEW" : undefined,
+      vouchers,
+    };
+  }
+  if (order.status !== "AWAITING_PAYMENT") {
+    return {
+      ok: false,
+      error: `Order is ${order.status.toLowerCase().replace(/_/g, " ")}.`,
+    };
+  }
+  if (order.items.length !== 1) {
+    return { ok: false, error: "Cannot process this order automatically." };
   }
 
-  const normalised = normaliseReceiptInput(parsed.data.receiptInput);
-  if (!normalised) {
+  const orderIdLocal = order.id;
+  const orderRefLocal = order.reference;
+  const orderTotalEtb = order.totalAmountEtb;
+
+  const item = order.items[0]!;
+  const product = item.product;
+
+  if (!product.providerItemId) {
+    return { ok: false, error: "This product cannot be fulfilled online." };
+  }
+  if (!item.providerOrderId) {
+    return { ok: false, error: "Order is missing provider id." };
+  }
+  const providerItemId = product.providerItemId;
+  const providerOrderIdLocal = item.providerOrderId;
+  const itemQuantity = item.quantity;
+  const itemRequirements = (item.requirements as Record<string, string>) ?? {};
+  const itemExpectedUnitPriceUsd = item.expectedUnitPriceUsd?.toString();
+  const isVoucher = product.productType === "VOUCHER";
+  const totalNum = Number(orderTotalEtb);
+
+  // ── Extract the receipt ──
+  const extracted = extractReceiptFromAnyInput(parsed.data.receiptInput);
+  if (!extracted) {
     return {
       ok: false,
       error:
-        "That doesn't look like a Telebirr receipt. Paste the URL or the 8–14 character transaction number.",
+        "Couldn't find a Telebirr receipt. Paste the full SMS, the receipt link, or the transaction number.",
+    };
+  }
+
+  // Fast duplicate check.
+  const existing = await prisma.payment.findUnique({
+    where: { receiptReference: extracted.reference },
+  });
+  if (existing) {
+    return {
+      ok: false,
+      code: "DUPLICATE_RECEIPT",
+      error: "This receipt has already been used.",
     };
   }
 
   const idempotencyKey = `receipt-${createHash("sha256")
-    .update(normalised.kind === "url" ? normalised.url : normalised.reference)
-    .digest("hex").slice(0, 32)}`;
+    .update(extracted.reference)
+    .digest("hex")
+    .slice(0, 32)}`;
 
   let verifyResult: Awaited<ReturnType<typeof verifyReceipt>>;
   try {
-    verifyResult = await verifyReceipt(
-      normalised.kind === "url"
-        ? { url: normalised.url, waitMs: 20_000, idempotencyKey }
-        : { reference: normalised.reference, waitMs: 20_000, idempotencyKey },
-    );
+    verifyResult = await verifyReceipt({
+      ...(extracted.url
+        ? { url: extracted.url }
+        : { reference: extracted.reference }),
+      waitMs: 20_000,
+      idempotencyKey,
+      expect: {
+        receiverAccount: PAYMENTNUMBER,
+        receiverName: PAYMENTNAME,
+        amount: totalNum,
+      },
+    });
   } catch (err) {
-    if (err instanceof LinksEtError && !err.retryable) {
-      await persistFailure(order.id, normalised, order.totalAmountEtb, mapLinksError(err));
+    if (err instanceof LinksEtError) {
       return { ok: false, error: mapLinksError(err), code: err.code };
     }
-    await persistManualReview(order.id, normalised, order.totalAmountEtb, "provider_error");
-    return {
-      ok: false,
-      code: "MANUAL_REVIEW",
-      error: "Verification is temporarily unavailable. Your order has been marked for review.",
-    };
+    return { ok: false, error: "Couldn't verify receipt. Try again." };
   }
 
+  // ── 202 → poll inline ──
+  let success: VerifySuccess;
   if ("processingStatus" in verifyResult) {
+    let polled: VerificationStatusResponse | null;
     try {
-      const polled = await pollVerification(verifyResult.requestId, 10_000);
-      if (!polled) {
-        await persistManualReview(order.id, normalised, order.totalAmountEtb, "verification_timeout");
-        return {
-          ok: false,
-          code: "MANUAL_REVIEW",
-          error: "Verification is taking longer than expected. Your order has been marked for review.",
-        };
-      }
-      verifyResult = polled;
+      polled = await pollVerification(verifyResult.requestId, 25_000);
     } catch (err) {
-      await persistManualReview(order.id, normalised, order.totalAmountEtb, "poll_error");
-      return { ok: false, code: "MANUAL_REVIEW", error: "Verification failed. Order marked for review." };
+      if (err instanceof LinksEtError) {
+        return { ok: false, error: mapLinksError(err), code: err.code };
+      }
+      return {
+        ok: false,
+        code: "PENDING",
+        error:
+          "Verification is taking longer than expected. Try again in a " +
+          "minute with the same receipt.",
+      };
     }
+    if (!polled) {
+      return {
+        ok: false,
+        code: "PENDING",
+        error:
+          "Your receipt is still being verified by the bank. " +
+          "This usually takes under a minute — please try again shortly.",
+      };
+    }
+    if (polled.ok === false) {
+      return { ok: false, error: "Receipt verification failed." };
+    }
+    success = polled;
+  } else {
+    success = verifyResult;
   }
 
-  const extracted = extractReceipt(verifyResult.receipt);
-  if (!extracted) {
-    await persistManualReview(order.id, normalised, order.totalAmountEtb, "unreadable_receipt");
-    return { ok: false, code: "MANUAL_REVIEW", error: "Couldn't read the receipt. Order marked for review." };
-  }
+  // ── Three checks ──
 
-  const totalNum = Number(order.totalAmountEtb);
-
-  if (extracted.amount < totalNum - 0.01) {
-    await prisma.$transaction([
-      prisma.payment.create({
-        data: {
-          orderId: order.id,
-          amountEtb: order.totalAmountEtb,
-          receiptReference: extracted.reference,
-          status: "FAILED",
-          failureReason: `Underpaid: ${extracted.amount.toFixed(2)} < ${totalNum.toFixed(2)}`,
-          providerRaw: verifyResult.receipt as object,
-        },
-      }),
-      prisma.order.update({ where: { id: order.id }, data: { status: "FAILED" } }),
-    ]).catch(() => null);
+  if (success.history?.checkedBefore) {
     return {
       ok: false,
-      error: `Receipt is for ${extracted.amount.toFixed(2)} ETB, but ${totalNum.toFixed(2)} ETB is required.`,
+      code: "DUPLICATE_RECEIPT",
+      error: "This receipt has already been used.",
     };
   }
 
-  // Persist VERIFIED + PAID (atomic)
+  const receiver = success.receiverCheck;
+  if (!receiver || receiver.match !== true) {
+    return {
+      ok: false,
+      error:
+        `This receipt was not paid to the correct account. ` +
+        `Please pay to ${PAYMENTNUMBER} (${PAYMENTNAME}) and try again.`,
+    };
+  }
+
+  const amount = success.amountCheck;
+  if (!amount || amount.result === null) {
+    return {
+      ok: false,
+      error: "We couldn't confirm the amount on this receipt.",
+    };
+  }
+  if (amount.result === "under") {
+    return {
+      ok: false,
+      error:
+        `Receipt is for ${amount.paid?.toFixed(2) ?? "less"} ETB, ` +
+        `but ${totalNum.toFixed(2)} ETB is required.`,
+    };
+  }
+
+  // ── Persist payment + mark PAID ──
   try {
     await prisma.$transaction([
       prisma.payment.create({
         data: {
-          orderId: order.id,
-          amountEtb: order.totalAmountEtb,
+          orderId: orderIdLocal,
+          amountEtb: orderTotalEtb,
           receiptReference: extracted.reference,
           status: "VERIFIED",
           verifiedAt: new Date(),
-          providerRaw: verifyResult.receipt as object,
+          providerRaw: success.receipt as unknown as object,
         },
       }),
-      prisma.order.update({ where: { id: order.id }, data: { status: "PAID" } }),
+      prisma.order.update({
+        where: { id: orderIdLocal },
+        data: { status: "PAID" },
+      }),
     ]);
   } catch (err) {
     const code = (err as { code?: string })?.code;
     const msg = err instanceof Error ? err.message : "";
-    if (code === "P2002" || msg.includes("receiptReference") || msg.includes("Unique")) {
-      return { ok: false, code: "DUPLICATE_RECEIPT", error: "This receipt has already been used." };
+    if (code === "P2002" || msg.includes("receiptReference")) {
+      return {
+        ok: false,
+        code: "DUPLICATE_RECEIPT",
+        error: "This receipt has already been used.",
+      };
     }
     return { ok: false, error: "Couldn't save payment. Please try again." };
   }
 
-  // Create provider order
-  const item = order.items[0];
-  const providerItemId = item?.product.providerItemId;
-  if (!item || !providerItemId) {
-    await prisma.order.update({ where: { id: order.id }, data: { status: "MANUAL_REVIEW" } });
-    return {
-      ok: true,
-      reference: order.reference,
-      orderStatus: "MANUAL_REVIEW",
-      warning: "REVIEW",
-    };
-  }
-
+  // ── Submit to shop2topup ──
   try {
-    const reqs = (item.requirements as Record<string, string>) ?? {};
     const providerResponse = await createShopOrder({
-      order_id: item.providerOrderId!,
+      order_id: providerOrderIdLocal,
       sub_category_id: providerItemId,
-      quantity: item.quantity,
-      requirements: reqs,
-      expected_unit_price: item.expectedUnitPriceUsd?.toString(),
+      quantity: itemQuantity,
+      requirements: itemRequirements,
+      expected_unit_price: itemExpectedUnitPriceUsd,
     });
 
-    const providerOrder = (providerResponse as unknown as { order?: unknown }).order;
+    const providerOrder = (
+      providerResponse as unknown as { order?: ShopOrder }
+    ).order;
 
+    const chargedAmountStr = providerOrder?.charged_amount ?? undefined;
+    const unitPriceStr = (() => {
+      const charged = providerOrder?.charged_amount;
+      if (!charged || !itemQuantity) return undefined;
+      const n = Number(charged) / itemQuantity;
+      return Number.isFinite(n) ? n.toFixed(6) : undefined;
+    })();
+    const providerStatus = providerOrder?.status;
+
+    let orderStatus: OrderStatus = "PROCESSING";
+
+    if (providerStatus === "completed") {
+      await prisma.orderItem.update({
+        where: { id: item.id },
+        data: {
+          providerStatus: "COMPLETED",
+          providerChargedUsd: chargedAmountStr,
+          providerUnitPriceUsd: unitPriceStr,
+          providerResponse: (providerOrder as object) ?? undefined,
+        },
+      });
+      await prisma.order.update({
+        where: { id: orderIdLocal },
+        data: { status: "COMPLETED" },
+      });
+      orderStatus = "COMPLETED";
+
+      const providerVouchers = providerOrder?.vouchers;
+      if (providerVouchers?.length) {
+        await prisma.voucherCode.createMany({
+          data: providerVouchers.map((v) => ({
+            orderItemId: item.id,
+            code: v.code,
+            serialNumber: v.serial_number ?? null,
+            expiryDate: v.expiry_date ? new Date(v.expiry_date) : null,
+            deliveredAt: new Date(),
+          })),
+          skipDuplicates: true,
+        });
+      }
+    } else if (providerStatus === "refunded") {
+      await prisma.orderItem.update({
+        where: { id: item.id },
+        data: {
+          providerStatus: "REFUNDED",
+          providerChargedUsd: chargedAmountStr,
+          providerResponse: (providerOrder as object) ?? undefined,
+        },
+      });
+      await prisma.order.update({
+        where: { id: orderIdLocal },
+        data: { status: "REFUNDED" },
+      });
+      orderStatus = "REFUNDED";
+    } else if (providerStatus === "partial") {
+      await prisma.orderItem.update({
+        where: { id: item.id },
+        data: {
+          providerStatus: "PARTIAL",
+          providerChargedUsd: chargedAmountStr,
+          providerResponse: (providerOrder as object) ?? undefined,
+        },
+      });
+      await prisma.order.update({
+        where: { id: orderIdLocal },
+        data: { status: "PARTIALLY_REFUNDED" },
+      });
+      orderStatus = "PARTIALLY_REFUNDED";
+    } else {
+      await prisma.orderItem.update({
+        where: { id: item.id },
+        data: {
+          providerStatus: "PENDING",
+          providerChargedUsd: chargedAmountStr,
+          providerUnitPriceUsd: unitPriceStr,
+          providerResponse: (providerOrder as object) ?? undefined,
+        },
+      });
+      await prisma.order.update({
+        where: { id: orderIdLocal },
+        data: { status: "PROCESSING" },
+      });
+      orderStatus = "PROCESSING";
+    }
+
+    const vouchers = isVoucher ? await collectVouchers(item.id) : undefined;
+
+    revalidatePath("/orders");
+    revalidatePath("/payments");
+    return {
+      ok: true,
+      reference: orderRefLocal,
+      orderStatus,
+      vouchers,
+    };
+  } catch (err) {
+    await prisma.order.update({
+      where: { id: orderIdLocal },
+      data: { status: "MANUAL_REVIEW" },
+    });
     await prisma.orderItem.update({
       where: { id: item.id },
       data: {
-        providerStatus: "PENDING",
-        providerResponse: (providerOrder as object) ?? undefined,
+        providerResponse: { error: String(err) } as unknown as object,
       },
     });
-    await prisma.order.update({ where: { id: order.id }, data: { status: "PROCESSING" } });
 
-    revalidatePath("/orders");
-    revalidatePath("/payments");
-    return { ok: true, reference: order.reference, orderStatus: "PROCESSING" };
-  } catch (err) {
-    await prisma.order.update({ where: { id: order.id }, data: { status: "MANUAL_REVIEW" } });
-    await prisma.orderItem.update({
-      where: { id: item.id },
-      data: { providerResponse: { error: String(err) } as object },
+    console.error("[bot/shop2topup] provider order creation failed", {
+      orderId: orderIdLocal,
+      reference: orderRefLocal,
+      providerOrderId: providerOrderIdLocal,
+      error: err,
     });
 
     revalidatePath("/orders");
     revalidatePath("/payments");
+    revalidatePath("/admin/orders");
     return {
       ok: true,
-      reference: order.reference,
+      reference: orderRefLocal,
       orderStatus: "MANUAL_REVIEW",
       warning: "REVIEW",
     };
   }
+}
+
+async function collectVouchers(
+  orderItemId: string | undefined,
+): Promise<DeliveredVoucherBot[] | undefined> {
+  if (!orderItemId) return undefined;
+  const rows = await prisma.voucherCode.findMany({
+    where: { orderItemId },
+    orderBy: { createdAt: "asc" },
+  });
+  if (rows.length === 0) return undefined;
+  return rows.map((v) => ({
+    code: v.code,
+    serialNumber: v.serialNumber,
+    expiryDate: v.expiryDate ? v.expiryDate.toISOString() : null,
+  }));
 }
 
 // ─────────────────────────────────────────────
 // Helpers
 // ─────────────────────────────────────────────
 
-type NormalisedReceipt =
-  | { kind: "url"; url: string }
-  | { kind: "reference"; reference: string };
-
 const TELEBIRR_HOST = "transactioninfo.ethiotelecom.et";
-const TELEBIRR_REF_RE = /^[A-Z0-9]{8,14}$/i;
-const TELEBIRR_URL_RE = /^https?:\/\/transactioninfo\.ethiotelecom\.et\/receipt\/([A-Z0-9]{8,14})\/?$/i;
 
-function normaliseReceiptInput(raw: string): NormalisedReceipt | null {
+/**
+ * Accepts SMS text, a URL, or a bare reference — same as user.ts.
+ */
+function extractReceiptFromAnyInput(
+  raw: string,
+): { reference: string; url?: string } | null {
   const trimmed = raw.trim();
   if (!trimmed) return null;
 
-  if (/^https?:\/\//i.test(trimmed)) {
-    const m = trimmed.match(TELEBIRR_URL_RE);
-    if (m) return { kind: "url", url: `https://${TELEBIRR_HOST}/receipt/${m[1].toUpperCase()}` };
-    return null;
+  const hostIdx = trimmed.toLowerCase().indexOf(TELEBIRR_HOST);
+  if (hostIdx !== -1) {
+    const afterHost = trimmed.slice(hostIdx + TELEBIRR_HOST.length);
+    const m = afterHost.match(/\/receipt\/([A-Za-z0-9]+)/i);
+    if (!m) return null;
+    const reference = m[1].toUpperCase();
+    return {
+      reference,
+      url: `https://${TELEBIRR_HOST}/receipt/${reference}`,
+    };
   }
-  const noProto = trimmed.replace(/^\/+/, "");
-  if (noProto.toLowerCase().startsWith(`${TELEBIRR_HOST}/`)) {
-    const m = `https://${noProto}`.match(TELEBIRR_URL_RE);
-    if (m) return { kind: "url", url: `https://${TELEBIRR_HOST}/receipt/${m[1].toUpperCase()}` };
-    return null;
+
+  if (/^[A-Za-z0-9]{6,32}$/.test(trimmed)) {
+    return { reference: trimmed.toUpperCase() };
   }
-  if (TELEBIRR_REF_RE.test(trimmed)) return { kind: "reference", reference: trimmed.toUpperCase() };
+
   return null;
 }
 
-async function pollVerification(requestId: string, budgetMs: number): Promise<VerifySuccess | null> {
+async function pollVerification(
+  requestId: string,
+  budgetMs: number,
+): Promise<VerificationStatusResponse | null> {
   const deadline = Date.now() + budgetMs;
   while (Date.now() < deadline) {
     await new Promise((r) => setTimeout(r, 3_000));
     try {
-      const raw = (await getVerificationStatus(requestId)) as unknown as Record<string, unknown>;
-      if (raw.ok === true && raw.receipt) return raw as unknown as VerifySuccess;
+      const raw = await getVerificationStatus(requestId);
+      if (raw.ok === false) return raw;
+      if (raw.ok === true && "receipt" in raw && raw.receipt) return raw;
       if (raw.processingStatus === "queued") continue;
     } catch (err) {
       if (err instanceof LinksEtError && !err.retryable) throw err;
@@ -429,114 +685,29 @@ async function pollVerification(requestId: string, budgetMs: number): Promise<Ve
   return null;
 }
 
-function receiptRefForStorage(
-  orderId: string,
-  kind: "pending" | "fail" | "review",
-  normalised: NormalisedReceipt,
-): string {
-  if (normalised.kind === "reference") return normalised.reference;
-  const m = normalised.url.match(/\/receipt\/([A-Z0-9]+)/i);
-  if (m) return m[1].toUpperCase();
-  return `${kind}-${orderId.slice(-12)}`;
-}
-
-async function persistFailure(
-  orderId: string,
-  normalised: NormalisedReceipt,
-  amount: { toString(): string },
-  reason: string,
-) {
-  await prisma.$transaction([
-    prisma.payment.create({
-      data: {
-        orderId,
-        amountEtb: amount as unknown as string,
-        receiptReference: receiptRefForStorage(orderId, "fail", normalised),
-        status: "FAILED",
-        failureReason: reason,
-      },
-    }),
-    prisma.order.update({ where: { id: orderId }, data: { status: "FAILED" } }),
-  ]).catch(() => null);
-  revalidatePath("/orders");
-  revalidatePath("/payments");
-}
-
-async function persistManualReview(
-  orderId: string,
-  normalised: NormalisedReceipt,
-  amount: { toString(): string },
-  reason: string,
-) {
-  await prisma.$transaction([
-    prisma.payment.create({
-      data: {
-        orderId,
-        amountEtb: amount as unknown as string,
-        receiptReference: receiptRefForStorage(orderId, "review", normalised),
-        status: "MANUAL_REVIEW",
-        failureReason: reason,
-        providerRaw: { raw: normalised } as object,
-      },
-    }),
-    prisma.order.update({ where: { id: orderId }, data: { status: "MANUAL_REVIEW" } }),
-  ]).catch(() => null);
-  revalidatePath("/orders");
-  revalidatePath("/payments");
-}
-
 function mapLinksError(err: LinksEtError): string {
   switch (err.code) {
     case "invalid_key":
     case "revoked_key":
     case "missing_key":
       return "Payment verification is unavailable. Please contact support.";
-    case "rate_limited":
-      return "Too many requests. Please wait a moment and retry.";
+    case "invalid_request":
+      return "Payment verification request was rejected. Please contact support.";
+    case "not_found":
+      return "Verification session expired. Please try again.";
     case "quota_exceeded":
     case "image_cap_reached":
     case "ocr_daily_cap_reached":
-      return "Daily verification limit reached. Please try again later.";
+      return "Daily verification limit reached. Please try again tomorrow.";
+    case "rate_limited":
+      return "Too many requests. Please wait a moment and retry.";
     default:
-      if (err.httpStatus === 400) return "Couldn't fetch the receipt. Check the URL or reference.";
-      if (err.httpStatus === 502) return "The receipt was found but couldn't be validated.";
-      return "Couldn't verify receipt.";
+      if (err.httpStatus === 400) {
+        return "Couldn't fetch the receipt. Check the URL or reference and try again.";
+      }
+      if (err.httpStatus === 502) {
+        return "The receipt was found but couldn't be validated. Double-check the transaction number.";
+      }
+      return "Couldn't verify receipt. Please try again.";
   }
-}
-
-function extractReceipt(receipt: Receipt): { amount: number; reference: string } | null {
-  const r = receipt as Record<string, unknown>;
-
-  const amountKeys = [
-    "amount", "total_amount", "transaction_amount", "transferred_amount", "paid_amount", "value",
-    "totalAmount", "transactionAmount", "transferredAmount", "paidAmount", "receiptAmount",
-    "transaction.total", "transaction.amount",
-  ];
-  let amount = NaN;
-  for (const k of amountKeys) {
-    const v = k.includes(".")
-      ? k.split(".").reduce<unknown>((acc, p) =>
-        acc && typeof acc === "object" ? (acc as Record<string, unknown>)[p] : undefined, r)
-      : r[k];
-    if (typeof v === "number" && Number.isFinite(v) && v > 0) { amount = v; break; }
-    if (typeof v === "string") {
-      const n = Number(v.replace(/[^0-9.]/g, ""));
-      if (Number.isFinite(n) && n > 0) { amount = n; break; }
-    }
-  }
-
-  const refKeys = [
-    "transaction_reference", "transaction_id", "transaction_number", "reference", "reference_no",
-    "reference_number", "receipt_no", "receipt_number", "txn_id", "txn_ref", "id",
-    "transactionReference", "transactionId", "transactionNumber", "referenceNo",
-    "referenceNumber", "receiptNo", "receiptNumber", "txnId", "txnRef",
-  ];
-  let reference = "";
-  for (const k of refKeys) {
-    const v = r[k];
-    if (typeof v === "string" && v.trim().length >= 4) { reference = v.trim().toUpperCase(); break; }
-  }
-
-  if (Number.isNaN(amount) || !reference) return null;
-  return { amount, reference };
 }

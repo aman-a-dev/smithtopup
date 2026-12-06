@@ -1,50 +1,108 @@
 import { InlineKeyboard } from "grammy";
 import type { BotContext } from "../context";
 
+type MediaOption =
+  | { type: "photo"; url: string }
+  | { type: "animation"; url: string };
+
 /**
- * Attempts to edit the current message if the update is a callback query.
- * Falls back to sending a new message if editing fails.
+ * Edits the current callback message when possible, otherwise sends a new
+ * one. Handles every transition:
+ *
+ *   text  → text        editMessageText
+ *   text  → media       editMessageMedia (works on the current API)
+ *   media → media       editMessageMedia (swaps the asset, keeps the bubble)
+ *   media → text        deleteMessage + reply (Telegram can't strip media)
+ *
+ * Silently ignores Telegram's "message is not modified" response so a
+ * repeated click doesn't produce a duplicate message.
  */
 export async function safeEditOrSend(
   ctx: BotContext,
   text: string,
   keyboard: InlineKeyboard,
-  photoUrl?: string,
+  media?: MediaOption,
 ) {
   if (ctx.callbackQuery) {
     try {
-      if (photoUrl) {
+      if (media) {
         await ctx.editMessageMedia(
-          { type: "photo", media: photoUrl, caption: text, parse_mode: "HTML" },
-          { reply_markup: keyboard }
+          {
+            type: media.type,
+            media: media.url,
+            caption: text,
+            parse_mode: "HTML",
+          },
+          { reply_markup: keyboard },
         );
       } else {
-        await ctx.editMessageText(text, {
-          parse_mode: "HTML",
-          reply_markup: keyboard,
-        });
+        const msg = ctx.callbackQuery.message;
+        const hasMedia = Boolean(
+          msg &&
+            (("photo" in msg && msg.photo) ||
+              ("animation" in msg && msg.animation)),
+        );
+
+        if (hasMedia) {
+          // Telegram can't strip media → text. Delete + resend.
+          try {
+            await ctx.deleteMessage();
+          } catch {
+            /* ignore */
+          }
+          await ctx.reply(text, {
+            parse_mode: "HTML",
+            reply_markup: keyboard,
+          });
+        } else {
+          await ctx.editMessageText(text, {
+            parse_mode: "HTML",
+            reply_markup: keyboard,
+          });
+        }
       }
       return;
     } catch (err) {
-      // Ignore error, fall through to send new message
+      // Skip — the edit succeeded but Telegram considers it a no-op.
+      if (
+        err instanceof Error &&
+        err.message.toLowerCase().includes("message is not modified")
+      ) {
+        return;
+      }
+
+      // Fallback: delete + send new message.
+      try {
+        await ctx.deleteMessage();
+      } catch {
+        /* ignore */
+      }
     }
   }
 
-  if (photoUrl) {
+  if (media?.type === "photo") {
     try {
-      await ctx.replyWithPhoto(photoUrl, {
+      await ctx.replyWithPhoto(media.url, {
         caption: text,
         parse_mode: "HTML",
         reply_markup: keyboard,
       });
       return;
-    } catch (err) {
-      // Ignore error, fall through to text
+    } catch {
+      /* fall through */
+    }
+  } else if (media?.type === "animation") {
+    try {
+      await ctx.replyWithAnimation(media.url, {
+        caption: text,
+        parse_mode: "HTML",
+        reply_markup: keyboard,
+      });
+      return;
+    } catch {
+      /* fall through */
     }
   }
 
-  await ctx.reply(text, {
-    parse_mode: "HTML",
-    reply_markup: keyboard,
-  });
+  await ctx.reply(text, { parse_mode: "HTML", reply_markup: keyboard });
 }

@@ -4,6 +4,7 @@ import { formatPrice } from "@/lib/utils";
 import type { BotContext } from "../context";
 import { navRow } from "../keyboards";
 import { resetFlow } from "../session";
+import { safeEditOrSend } from "../helpers/render";
 
 export async function showPayments(ctx: BotContext) {
   resetFlow(ctx);
@@ -18,9 +19,7 @@ export async function showPayments(ctx: BotContext) {
   });
 
   if (!payments.length) {
-    await ctx.reply("💳 You haven't made any payments yet.", {
-      reply_markup: navRow(),
-    });
+    await safeEditOrSend(ctx, "💳 You haven't made any payments yet.", navRow());
     return;
   }
 
@@ -28,14 +27,11 @@ export async function showPayments(ctx: BotContext) {
   for (const p of payments) {
     lines.push(
       `🧾 <code>${p.receiptReference.slice(0, 24)}</code>\n` +
-        `   ${humanStatus(p.status)} · ${formatPrice(Number(p.amountEtb))} · ${p.createdAt.toLocaleDateString()}`,
+      `   ${humanStatus(p.status)} · ${formatPrice(Number(p.amountEtb))} · ${p.createdAt.toLocaleDateString()}`,
     );
   }
 
-  await ctx.reply(lines.join("\n"), {
-    parse_mode: "HTML",
-    reply_markup: navRow(),
-  });
+  await safeEditOrSend(ctx, lines.join("\n"), navRow());
 }
 
 export function registerPayments(bot: Bot<BotContext>) {
@@ -43,5 +39,9 @@ export function registerPayments(bot: Bot<BotContext>) {
 }
 
 function humanStatus(s: string) {
-  return s.toLowerCase().split("_").map((w) => w[0].toUpperCase() + w.slice(1)).join(" ");
+  return s
+    .toLowerCase()
+    .split("_")
+    .map((w) => w[0].toUpperCase() + w.slice(1))
+    .join(" ");
 }

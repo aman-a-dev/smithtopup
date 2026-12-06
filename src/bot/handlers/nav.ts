@@ -11,6 +11,8 @@ import {
 import { showOrders } from "./orders";
 import { showPayments } from "./payments";
 import { showFavourites } from "./favourites";
+import { safeEditOrSend } from "../helpers/render";
+import { navRow } from "../keyboards";
 
 async function handleBack(ctx: BotContext) {
   const flow = ctx.session.flow;
@@ -81,11 +83,14 @@ async function handleNavHome(ctx: BotContext) {
   await showHome(ctx);
 }
 
+
 async function handleNavCancel(ctx: BotContext) {
   resetFlow(ctx);
-  await ctx.reply("❌ Canceled. Back to the main menu.", {
-    reply_markup: replyMainMenu,
-  });
+  await safeEditOrSend(
+    ctx,
+    "❌ Canceled. Back to the main menu.",
+    navRow(),
+  );
 }
 
 export function registerNav(bot: Bot<BotContext>) {
