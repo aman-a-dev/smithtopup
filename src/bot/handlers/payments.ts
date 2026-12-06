@@ -22,7 +22,7 @@ export async function showPayments(ctx: BotContext) {
   if (!payments.length) {
     await safeEditOrSend(
       ctx,
-      `<b>${EMOJI.money} You haven't made any payments yet.</b>`,
+      `${EMOJI.money} <b>You haven't made any payments yet.</b>`,
       navRow(),
     );
     return;
@@ -31,8 +31,8 @@ export async function showPayments(ctx: BotContext) {
   const lines = [`${EMOJI.money} <b>Your recent payments</b>`, ""];
   for (const p of payments) {
     lines.push(
-      `🧾 <code>${p.receiptReference.slice(0, 24)}</code>\n` +
-      `   ${humanStatus(p.status)} · ${formatPrice(Number(p.amountEtb))} · ${p.createdAt.toLocaleDateString()}`,
+      `${EMOJI.file} <code>${p.receiptReference.slice(0, 24)}</code>\n` +
+      `   <b>${humanStatus(p.status)}</b> · ${formatPrice(Number(p.amountEtb))} · ${p.createdAt.toLocaleDateString()}`,
     );
   }
 

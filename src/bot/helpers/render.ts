@@ -26,42 +26,40 @@ export async function safeEditOrSend(
   if (ctx.callbackQuery) {
     try {
       if (media) {
-        await ctx.editMessageMedia(
-          {
-            type: media.type,
-            media: media.url,
-            caption: text,
-            parse_mode: "HTML",
-          },
-          { reply_markup: keyboard },
-        );
-      } else {
         const msg = ctx.callbackQuery.message;
         const hasMedia = Boolean(
           msg &&
-          (("photo" in msg && msg.photo) ||
-            ("animation" in msg && msg.animation)),
+          (("photo" in msg && msg.photo) || ("animation" in msg && msg.animation)),
         );
 
         if (hasMedia) {
-          // Telegram can't strip media → text. Delete + resend.
-          try {
-            await ctx.deleteMessage();
-          } catch {
-            /* ignore */
-          }
-          await ctx.reply(text, {
-            parse_mode: "HTML",
-            reply_markup: keyboard,
-          });
+          await ctx.editMessageMedia(
+            {
+              type: media.type,
+              media: media.url,
+              caption: text,
+              parse_mode: "HTML",
+            },
+            { reply_markup: keyboard },
+          );
         } else {
-          await ctx.editMessageText(text, {
-            parse_mode: "HTML",
-            reply_markup: keyboard,
-          });
+          try { await ctx.deleteMessage(); } catch { /* ignore */ }
+          if (media.type === "photo") {
+            await ctx.replyWithPhoto(media.url, {
+              caption: text,
+              parse_mode: "HTML",
+              reply_markup: keyboard,
+            });
+          } else {
+            await ctx.replyWithAnimation(media.url, {
+              caption: text,
+              parse_mode: "HTML",
+              reply_markup: keyboard,
+            });
+          }
         }
+        return;
       }
-      return;
     } catch (err) {
       // Skip — the edit succeeded but Telegram considers it a no-op.
       if (

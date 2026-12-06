@@ -6,7 +6,7 @@ import { productsKeyboard, navRow } from "../keyboards";
 import { resetFlow, setFlow } from "../session";
 import { safeEditOrSend } from "../helpers/render";
 import { publicUrl } from "../assets";
-import { EMOJI } from "../emoji";
+import { EMOJI, EMOJI_ID } from "../emoji";
 
 const PER_PAGE = 7;
 
@@ -40,7 +40,7 @@ export async function showProducts(
   if (!bigCategories.length) {
     await safeEditOrSend(
       ctx,
-      `${EMOJI.shoppingBag} <b>Shop all products</b>\n\nNo categories available right now.`,
+      `${EMOJI.shoppingBag} <b>Shop all products</b>\n\n${EMOJI.info} <b>No categories available right now.</b>`,
       navRow(),
     );
     return;
@@ -54,22 +54,22 @@ export async function showProducts(
   const lines = [
     `${EMOJI.shoppingBag} <b>Shop all products</b>`,
     "",
-    `📂 <b>Choose a big category:</b>`,
+    `${EMOJI.stats} <b>Choose a big category:</b>`,
     "",
     ...bigCategories.map((bc) => {
       const count = bc.categories.reduce((s, c) => s + c._count.products, 0);
-      return `${bc.icon ?? "📦"} <b>${bc.name} — ${count} products</b>`;
+      return `${EMOJI.box} <b>${bc.name}</b> — ${count} products`;
     }),
     "",
-    `<b>${EMOJI.sparkles} ${bigCategories.length} categories · ${totalProducts} products total</b>`,
+    `${EMOJI.sparkles} <b>${bigCategories.length} categories · ${totalProducts} products total</b>`,
   ];
 
   const kb = new InlineKeyboard();
   for (const bc of bigCategories) {
     const count = bc.categories.reduce((s, c) => s + c._count.products, 0);
-    kb.text(`${bc.icon ?? "📦"} ${bc.name} (${count})`, `bc:${bc.id}`).row();
+    kb.text(`${bc.name} (${count})`, `bc:${bc.id}`).icon(EMOJI_ID.box).row();
   }
-  kb.text("🏠 Home", "nav:home");
+  kb.text("Home", "nav:home").icon(EMOJI_ID.home);
 
   const heroUrl = publicUrl("hero.png");
   await safeEditOrSend(
@@ -92,9 +92,7 @@ export async function showBigCategory(
         orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
         include: {
           _count: {
-            select: {
-              products: { where: { isActive: true, inStock: true } },
-            },
+            select: { products: { where: { isActive: true, inStock: true } } },
           },
         },
       },
@@ -104,7 +102,7 @@ export async function showBigCategory(
   if (!bc) {
     await safeEditOrSend(
       ctx,
-      `⚠️ <b>Big category not found or unavailable.</b>`,
+      `${EMOJI.warning} <b>Big category not found or unavailable.</b>`,
       navRow(),
     );
     return showProducts(ctx);
@@ -119,7 +117,7 @@ export async function showBigCategory(
   if (!bc.categories.length) {
     await safeEditOrSend(
       ctx,
-      `<b>${bc.icon ?? "📦"} ${bc.name}</b>\n\nNo categories available right now.`,
+      `${EMOJI.box} <b>${bc.name}</b>\n\n${EMOJI.info} <b>No categories available right now.</b>`,
       navRow(),
     );
     return;
@@ -127,18 +125,19 @@ export async function showBigCategory(
 
   const kb = new InlineKeyboard();
   for (const cat of bc.categories) {
-    const icon = cat.icon ?? "🎮";
-    kb.text(`${icon} ${cat.name} (${cat._count.products})`, `cat:${cat.id}`).row();
+    kb.text(`${cat.name} (${cat._count.products})`, `cat:${cat.id}`)
+      .icon(EMOJI_ID.box)
+      .row();
   }
-  kb.text("◀ Back", "nav:back")
-    .text("✖ Cancel", "nav:cancel")
-    .text("🏠 Home", "nav:home");
+  kb.text("Back", "nav:back").icon(EMOJI_ID.back)
+    .text("Cancel", "nav:cancel").icon(EMOJI_ID.cancel)
+    .text("Home", "nav:home").icon(EMOJI_ID.home);
 
   const lines = [
-    `<b>${bc.icon ?? "📦"} ${bc.name}</b>`,
+    `${EMOJI.box} <b>${bc.name}</b>`,
     bc.description ?? null,
     "",
-    `📂 <b>Choose a category:</b>`,
+    `${EMOJI.stats} <b>Choose a category:</b>`,
   ]
     .filter((x): x is string => x !== null && x !== undefined)
     .join("\n");
@@ -176,7 +175,7 @@ export async function showCategoryProducts(
   if (!category) {
     await safeEditOrSend(
       ctx,
-      `⚠️ <b>Category not found or unavailable.</b>`,
+      `${EMOJI.warning} <b>Category not found or unavailable.</b>`,
       navRow(),
     );
     return showProducts(ctx);
@@ -199,7 +198,7 @@ export async function showCategoryProducts(
   if (!all.length) {
     await safeEditOrSend(
       ctx,
-      `<b>${category.icon ?? "🎮"} ${category.name}</b>\n\nNo products available right now.`,
+      `${EMOJI.box} <b>${category.name}</b>\n\n${EMOJI.info} <b>No products available right now.</b>`,
       navRow(),
     );
     return;
@@ -217,12 +216,12 @@ export async function showCategoryProducts(
   );
 
   const lines = [
-    `<b>${category.icon ?? "🎮"} ${category.name}</b>`,
-    `<i>${category.bigCategory.icon ?? "📦"} ${category.bigCategory.name}</i>`,
+    `${EMOJI.box} <b>${category.name}</b>`,
+    `${EMOJI.stats} <i>${category.bigCategory.name}</i>`,
     "",
-    `${EMOJI.sparkles} Page ${current}/${totalPages} · ${all.length} products`,
+    `${EMOJI.sparkles} <b>Page ${current}/${totalPages} · ${all.length} products</b>`,
     "",
-    `<b>Tap a product to buy it:</b>`,
+    `${EMOJI.sparkles} <b>Tap a product to buy it:</b>`,
   ].join("\n");
 
   const photoUrl = category.imageUrl

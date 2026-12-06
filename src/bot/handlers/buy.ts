@@ -34,10 +34,11 @@ export async function startBuyFlow(
     include: { category: { include: { bigCategory: true } } },
   });
 
+  // 🔴 Bug fix #1: was "Category not found"
   if (!product) {
     await safeEditOrSend(
       ctx,
-      `⚠️ <b>Category not found or unavailable.</b>`,
+      `${EMOJI.warning} <b>Product not found or unavailable.</b>`,
       navRow(),
     );
     return;
@@ -66,10 +67,11 @@ export async function startBuyFlow(
       : undefined,
   }));
 
+  // 🔴 Bug fix #2: was "Category not found"
   if (flowFields.length === 0) {
     await safeEditOrSend(
       ctx,
-      `⚠️ <b>Category not found or unavailable.</b>`,
+      `${EMOJI.warning} <b>This product cannot be purchased right now.</b>`,
       navRow(),
     );
     return;
@@ -104,18 +106,16 @@ async function startVoucherPurchase(
     name: string;
     sellPriceEtb: unknown;
     categoryId: string;
-    category: {
-      name: string;
-      bigCategory: { id: string; name: string };
-    };
+    category: { name: string; bigCategory: { id: string; name: string } };
   },
   opts: { productPage?: number },
 ) {
   const user = ctx.state.user;
+  // 🔴 Bug fix #3: was "Category not found"
   if (!user) {
     await safeEditOrSend(
       ctx,
-      `⚠️ <b>Category not found or unavailable.</b>`,
+      `${EMOJI.warning} <b>Couldn't load your account. Please try /start.</b>`,
       navRow(),
     );
     return;
@@ -129,7 +129,11 @@ async function startVoucherPurchase(
   });
 
   if (!created.ok) {
-    await safeEditOrSend(ctx, `⚠️ ${created.error}`, navRow());
+    await safeEditOrSend(
+      ctx,
+      `${EMOJI.warning} <b>${created.error}</b>`,
+      navRow(),
+    );
     return;
   }
 
@@ -150,21 +154,21 @@ async function startVoucherPurchase(
   });
 
   const payText = [
-    `${EMOJI.gem} <b>Complete payment</b>`,
+    `${EMOJI.diamond} <b>Complete payment</b>`,
     "",
-    `You're buying <b>1× ${product.name}</b> — a digital voucher.`,
+    `${EMOJI.gift} <b>You're buying 1× ${product.name}</b> — a digital voucher.`,
     "",
-    `Please pay <b>${formatPrice(created.totalAmountEtb)}</b> to:`,
-    `${EMOJI.pin} <code>${PAYMENTNUMBER}</code> — ${PAYMENTNAME}`,
+    `<b>Please pay ${formatPrice(created.totalAmountEtb)} to:</b>`,
+    `${EMOJI.geoPin} <code>${PAYMENTNUMBER}</code> — <b>${PAYMENTNAME}</b>`,
     "",
-    "Steps:",
-    "a. Open Telebirr",
-    "b. Send the exact amount to the number above",
-    "c. Reply here with your receipt URL or reference number",
+    `${EMOJI.sparkles} <b>Steps:</b>`,
+    `<b>a.</b> Open Telebirr`,
+    `<b>b.</b> Send the exact amount to the number above`,
+    `<b>c.</b> Reply here with your receipt URL or reference number`,
     "",
-    `🧾 Order ref: <code>${created.reference}</code>`,
+    `${EMOJI.file} <b>Order ref:</b> <code>${created.reference}</code>`,
     "",
-    "<b>You'll receive your voucher code as soon as payment is verified.</b>",
+    `${EMOJI.info} <b>You'll receive your voucher code as soon as payment is verified.</b>`,
   ].join("\n");
 
   const gifUrl = publicUrl("pay.gif");
@@ -194,10 +198,10 @@ async function askForField(
   const caption = [
     `${EMOJI.sparkles} <b>Enter delivery details</b>`,
     "",
-    `📦 <b>Package: ${productName}</b>`,
-    `${EMOJI.money} <b>Price: ${formatPrice(priceEtb)}</b>`,
+    `${EMOJI.box} <b>Package:</b> ${productName}`,
+    `${EMOJI.money} <b>Price:</b> ${formatPrice(priceEtb)}`,
     "",
-    `Please enter <b>${field.label}</b>.`,
+    `<b>Please enter</b> ${field.label}.`,
   ].join("\n");
 
   await safeEditOrSend(ctx, caption, navRow());
@@ -218,19 +222,18 @@ async function handlePlayerIdInput(ctx: BotContext, text: string) {
 
   const value = text.trim();
   if (!value) {
-    await ctx.reply(`⚠️ <b>Please enter a value for ${field.label}.</b>`,
-      {
-        parse_mode: "HTML"
-      }
+    await ctx.reply(
+      `${EMOJI.warning} <b>Please enter a value for ${field.label}.</b>`,
+      { parse_mode: "HTML" },
     );
     return true;
   }
 
   if (field.kind === "number" && !/^\d+$/.test(value)) {
-    await ctx.reply(`⚠️ <b>${field.label} must contain digits only. Try again.</b>`,
-      {
-        parse_mode: "HTML"
-      });
+    await ctx.reply(
+      `${EMOJI.warning} <b>${field.label} must contain digits only. Try again.</b>`,
+      { parse_mode: "HTML" },
+    );
     return true;
   }
 
@@ -239,10 +242,10 @@ async function handlePlayerIdInput(ctx: BotContext, text: string) {
     field.options?.length &&
     !field.options.includes(value)
   ) {
-    await ctx.reply(`⚠️ <b>Please choose one of: ${field.options.join(", ")}</b>`,
-      {
-        parse_mode: "HTML"
-      });
+    await ctx.reply(
+      `${EMOJI.warning} <b>Please choose one of: ${field.options.join(", ")}</b>`,
+      { parse_mode: "HTML" },
+    );
     return true;
   }
 
@@ -273,9 +276,11 @@ async function verifyPlayer(
   productId: string,
   requirements: Record<string, string>,
 ) {
-  const loading = await ctx.reply("⏳ <b>Verifying your player ID…</b>", {
-    parse_mode: "HTML",
-  });
+  const loading = await ctx.reply(
+    `${EMOJI.clock} <b>Verifying your player ID…</b>`,
+    { parse_mode: "HTML" },
+  );
+
   const result = await validatePlayerForProductBot({
     productId,
     requirements,
@@ -289,9 +294,11 @@ async function verifyPlayer(
 
   if (!result.ok) {
     await ctx.reply(
-      ["❌ <b>That Player ID doesn't seem to work.</b>", "", result.error].join(
-        "\n",
-      ),
+      [
+        `${EMOJI.cross} <b>That Player ID doesn't seem to work.</b>`,
+        "",
+        result.error,
+      ].join("\n"),
       { parse_mode: "HTML", reply_markup: navRow() },
     );
     return;
@@ -310,11 +317,13 @@ async function verifyPlayer(
   const lines = [
     `${EMOJI.check} <b>Player ID verified</b>`,
     "",
-    `🆔 <b>Name: ${result.player.name}</b>`,
-    `🔢 ID: <code>${result.player.id}</code>`,
-    result.player.region ? `🌍 Region: ${result.player.region}` : null,
+    `${EMOJI.profile} <b>Name:</b> ${result.player.name}`,
+    `${EMOJI.tag} <b>ID:</b> <code>${result.player.id}</code>`,
+    result.player.region
+      ? `${EMOJI.geoPin} <b>Region:</b> ${result.player.region}`
+      : null,
     "",
-    "<b>Please confirm this is the correct account.</b>",
+    `<b>Please confirm this is the correct account.</b>`,
   ]
     .filter(Boolean)
     .join("\n");
@@ -331,11 +340,13 @@ async function verifyPlayer(
 
 async function handleConfirm(ctx: BotContext) {
   const flow = ctx.session.flow;
+
+  // 🔴 Bug fix #4: was "Category not found"
   if (!flow || flow.step !== "confirm-player") {
     await ctx.answerCallbackQuery().catch(() => null);
     await safeEditOrSend(
       ctx,
-      `⚠️ <b>Category not found or unavailable.</b>`,
+      `${EMOJI.warning} <b>This session has expired. Please use /menu to start again.</b>`,
       navRow(),
     );
     return;
@@ -353,6 +364,11 @@ async function handleConfirm(ctx: BotContext) {
 
   await ctx.answerCallbackQuery().catch(() => null);
 
+  // 🛡 Bug fix #5 (double-tap guard): flip the step BEFORE the async
+  // create so a second tap sees step !== "confirm-player" and bails at
+  // the guard above. This is the difference between one order and two.
+  setFlow(ctx, { ...flow, step: "enter-receipt" });
+
   const created = await createAwaitingOrderBot({
     userId: user.id,
     productId: flow.productId,
@@ -363,7 +379,13 @@ async function handleConfirm(ctx: BotContext) {
   });
 
   if (!created.ok) {
-    await safeEditOrSend(ctx, `⚠️ <b>${created.error}</b>`, navRow());
+    // Roll back so the user can retry
+    setFlow(ctx, { ...flow, step: "confirm-player" });
+    await safeEditOrSend(
+      ctx,
+      `${EMOJI.warning} <b>${created.error}</b>`,
+      navRow(),
+    );
     return;
   }
 
@@ -376,19 +398,19 @@ async function handleConfirm(ctx: BotContext) {
   });
 
   const payText = [
-    `${EMOJI.gem} <b>Complete payment</b>`,
+    `${EMOJI.diamond} <b>Complete payment</b>`,
     "",
-    `Please pay <b>${formatPrice(created.totalAmountEtb)}</b> to:`,
-    `${EMOJI.pin} <code>${PAYMENTNUMBER}</code> — ${PAYMENTNAME}`,
+    `<b>Please pay ${formatPrice(created.totalAmountEtb)} to:</b>`,
+    `${EMOJI.geoPin} <code>${PAYMENTNUMBER}</code> — <b>${PAYMENTNAME}</b>`,
     "",
-    "Steps:",
-    "a. Open Telebirr",
-    "b. Send the exact amount to the number above",
-    "c. Reply here with your receipt URL or reference number",
+    `${EMOJI.sparkles} <b>Steps:</b>`,
+    `<b>a.</b> Open Telebirr`,
+    `<b>b.</b> Send the exact amount to the number above`,
+    `<b>c.</b> Reply here with your receipt URL or reference number`,
     "",
-    `🧾 Order ref: <code>${created.reference}</code>`,
+    `${EMOJI.file} <b>Order ref:</b> <code>${created.reference}</code>`,
     "",
-    "<b>Supported: full URL (https://transactioninfo.ethiotelecom.et/receipt/…) or the 8–14 character transaction number.</b>",
+    `${EMOJI.info} <b>Supported:</b> full URL (https://transactioninfo.ethiotelecom.et/receipt/…) or the 8–14 character transaction number.`,
   ].join("\n");
 
   const gifUrl = publicUrl("pay.gif");
@@ -414,13 +436,18 @@ async function handleReceiptInput(ctx: BotContext, text: string) {
 
   const trimmed = text.trim();
   if (!trimmed) {
-    await ctx.reply("⚠️ Please paste a receipt URL or reference.");
+    await ctx.reply(
+      `${EMOJI.warning} <b>Please paste a receipt URL or reference.</b>`,
+      { parse_mode: "HTML" },
+    );
     return true;
   }
 
-  const loading = await ctx.reply("⏳ <b>Verifying your payment...</b>", {
-    parse_mode: "HTML",
-  });
+  const loading = await ctx.reply(
+    `${EMOJI.clock} <b>Verifying your payment…</b>`,
+    { parse_mode: "HTML" },
+  );
+
   const result = await submitReceiptForOrderBot({
     userId: user.id,
     orderId: flow.pendingOrderId,
@@ -439,35 +466,38 @@ async function handleReceiptInput(ctx: BotContext, text: string) {
     const lines = [
       `${EMOJI.check} <b>Order placed successfully</b> ${EMOJI.party}`,
       "",
-      `🧾 <b>Reference:</b> <code>${result.reference}</code>`,
-      `${EMOJI.sparkles} <b>Status: ${humanStatus(result.orderStatus)}</b>`,
+      `${EMOJI.file} <b>Reference:</b> <code>${result.reference}</code>`,
+      `${EMOJI.sparkles} <b>Status:</b> ${humanStatus(result.orderStatus)}`,
     ];
 
     if (result.vouchers && result.vouchers.length > 0) {
-      lines.push("", `${EMOJI.gem} <b>Your voucher code(s)</b>`);
+      lines.push("", `${EMOJI.gift} <b>Your voucher code(s)</b>`);
       for (const v of result.vouchers) {
         lines.push(`<code>${v.code}</code>`);
-        if (v.serialNumber) lines.push(`   SN: <code>${v.serialNumber}</code>`);
+        if (v.serialNumber) {
+          lines.push(`   <b>SN:</b> <code>${v.serialNumber}</code>`);
+        }
         if (v.expiryDate) {
           lines.push(
-            `   Expires: ${new Date(v.expiryDate).toLocaleDateString()}`,
+            `   <b>Expires:</b> ${new Date(v.expiryDate).toLocaleDateString()}`,
           );
         }
       }
     } else if (result.warning === "REVIEW") {
       lines.push(
         "",
-        "Your payment was verified. Our team will process the order shortly.",
+        `${EMOJI.info} <b>Your payment was verified. Our team will process the order shortly.</b>`,
       );
     } else if (result.orderStatus === "PROCESSING") {
       lines.push(
         "",
-        result.vouchers === undefined
-          ? "Your voucher code will be delivered to your Telegram chat shortly."
-          : "You'll receive a notification when it's delivered.",
+        `<b>${result.vouchers === undefined ? "Your voucher code will be delivered to your Telegram chat shortly." : "You'll receive a notification when it's delivered."}</b>`,
       );
     } else {
-      lines.push("", "You'll receive a notification when it's delivered.");
+      lines.push(
+        "",
+        `${EMOJI.bell} <b>You'll receive a notification when it's delivered.</b>`,
+      );
     }
 
     await ctx.reply(lines.join("\n"), {
@@ -480,13 +510,13 @@ async function handleReceiptInput(ctx: BotContext, text: string) {
   // Retriable failure
   await ctx.reply(
     [
-      `⚠️ <b>We couldn't verify that receipt</b>`,
+      `${EMOJI.warning} <b>We couldn't verify that receipt</b>`,
       "",
       result.error,
       "",
-      `🧾 <b>Order ref:</b> <code>${flow.pendingOrderReference}</code>`,
+      `${EMOJI.file} <b>Order ref:</b> <code>${flow.pendingOrderReference}</code>`,
       "",
-      "<b>You can try again with the correct receipt, or contact support:</b>",
+      `${EMOJI.info} <b>You can try again with the correct receipt, or contact support:</b>`,
       SUPPORTLINK,
     ].join("\n"),
     { parse_mode: "HTML", reply_markup: paymentKeyboard() },

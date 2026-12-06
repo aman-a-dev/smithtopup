@@ -12,6 +12,7 @@ import { showPayments } from "./payments";
 import { showFavourites } from "./favourites";
 import { safeEditOrSend } from "../helpers/render";
 import { navRow } from "../keyboards";
+import { EMOJI } from "../emoji";
 
 async function handleBack(ctx: BotContext) {
   const flow = ctx.session.flow;
@@ -22,41 +23,28 @@ async function handleBack(ctx: BotContext) {
 
   switch (flow.step) {
     case "browsing-big-categories":
-      // Root of the products flow → back to main menu
       await showHome(ctx);
       return;
-
     case "browsing-categories":
-      // Back to the list of big categories
       await showProducts(ctx);
       return;
-
     case "browsing-products":
-      // Back to the categories inside the current big category
       if (flow.bigCategoryId) {
         await showBigCategory(ctx, flow.bigCategoryId);
       } else {
         await showProducts(ctx);
       }
       return;
-
     case "enter-player-id":
-      // Back to the product list of the category
       if (flow.categoryId) {
-        await showCategoryProducts(
-          ctx,
-          flow.categoryId,
-          flow.productPage ?? 1,
-        );
+        await showCategoryProducts(ctx, flow.categoryId, flow.productPage ?? 1);
       } else if (flow.bigCategoryId) {
         await showBigCategory(ctx, flow.bigCategoryId);
       } else {
         await showProducts(ctx);
       }
       return;
-
     case "confirm-player":
-      // Back to entering the player details
       ctx.session.flow = {
         ...flow,
         step: "enter-player-id",
@@ -71,7 +59,6 @@ async function handleBack(ctx: BotContext) {
         });
       }
       return;
-
     default:
       await showHome(ctx);
   }
@@ -82,23 +69,22 @@ async function handleNavHome(ctx: BotContext) {
   await showHome(ctx);
 }
 
-
 async function handleNavCancel(ctx: BotContext) {
   resetFlow(ctx);
   await safeEditOrSend(
     ctx,
-    "❌ Canceled. Back to the main menu.",
+    `${EMOJI.cross} <b>Canceled. Back to the main menu.</b>`,
     navRow(),
   );
 }
 
 export function registerNav(bot: Bot<BotContext>) {
-  bot.hears("🛍 Products", (ctx) => showProducts(ctx));
-  bot.hears("📦 Orders", (ctx) => showOrders(ctx));
-  bot.hears("⭐ Favourites", (ctx) => showFavourites(ctx));
-  bot.hears("💳 Payments", (ctx) => showPayments(ctx));
-  bot.hears("👤 Profile", (ctx) => showProfile(ctx));
-  bot.hears("💬 Support", (ctx) => showSupport(ctx));
+  bot.hears("Products", (ctx) => showProducts(ctx));
+  bot.hears("Orders", (ctx) => showOrders(ctx));
+  bot.hears("Favourites", (ctx) => showFavourites(ctx));
+  bot.hears("Payments", (ctx) => showPayments(ctx));
+  bot.hears("Profile", (ctx) => showProfile(ctx));
+  bot.hears("Support", (ctx) => showSupport(ctx));
 
   bot.callbackQuery("menu:products", async (ctx) => {
     await ctx.answerCallbackQuery();
@@ -144,6 +130,4 @@ export function registerNav(bot: Bot<BotContext>) {
   bot.callbackQuery("noop", async (ctx) => {
     await ctx.answerCallbackQuery();
   });
-
-
 }

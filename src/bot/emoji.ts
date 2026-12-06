@@ -1,98 +1,106 @@
 /**
- * Telegram Premium custom emoji constants (from the "Taj_Mehyar" pack).
+ * Telegram Premium custom emoji constants.
  *
- * Use these inside HTML-mode messages only:
- *   ctx.reply(`${EMOJI.gem} <b>Products</b>`, { parse_mode: "HTML" })
+ * Sources (all verified live IDs):
+ *   • "Taj_Mehyar" pack — brand/hero/crown/gem/money/status
+ *   • "AnimatedAsianEmoji" — faces (unused below, kept for reference)
+ *   • telegram-premium-emojis (PyPI) — curated core UI set
+ *   • neurotes586/telegram-premium-emoji — curated UI icons
  *
- * IMPORTANT — who sees what:
- *   • The bot must be owned by a Telegram Premium account to SEND these.
- *   • ALL recipients see the animated emoji, Premium or not.
- *   • The fallback Unicode emoji inside each <tg-emoji> tag is shown only
- *     when a non-Premium user forwards the message, and in system-level
- *     previews like push notifications — not for direct delivery.
- *
- * Custom emojis are NOT rendered inside inline keyboard button labels;
- * use plain emojis there instead.
+ * RULES
+ *   • Use only inside HTML-mode messages: { parse_mode: "HTML" }
+ *   • The bot owner must have Premium to SEND these (Bot API 9.4+).
+ *   • All recipients SEE them; the fallback Unicode glyph is only shown
+ *     on forward-by-non-Premium and in push-notification previews.
+ *   • Inline buttons CANNOT render <tg-emoji> in their labels — use
+ *     InlineKeyboard.text(...).icon("ID") instead.
  */
 
 export const EMOJI = {
-  // brand
+  // ── Brand ──
   logo: `<tg-emoji emoji-id="5976622102495631937">🤩</tg-emoji>`,
-  // ── Crowns / status ──
+
+  // ── Navigation / core UI (PyPI verified catalog) ──
+  home: `<tg-emoji emoji-id="5873147866364514353">🏠</tg-emoji>`,
+  back: `<tg-emoji emoji-id="5877536313623711363">⬅️</tg-emoji>`,
+  check: `<tg-emoji emoji-id="5920052658743283381">✅</tg-emoji>`,
+  cross: `<tg-emoji emoji-id="5258226313285607065">❌</tg-emoji>`,
+  warning: `<tg-emoji emoji-id="5258474669769497337">⚠️</tg-emoji>`,
+  info: `<tg-emoji emoji-id="5258503720928288433">ℹ️</tg-emoji>`,
+  settings: `<tg-emoji emoji-id="5258420634785947640">⚙️</tg-emoji>`,
+  star: `<tg-emoji emoji-id="5874948844935974490">⭐️</tg-emoji>`,
+  bolt: `<tg-emoji emoji-id="5843553939672274145">⚡️</tg-emoji>`,
+  diamond: `<tg-emoji emoji-id="5807465992363710697">💎</tg-emoji>`,
+
+  // ── Taj_Mehyar (brand accents) ──
   crown: `<tg-emoji emoji-id="5769547529993588669">👑</tg-emoji>`,
-  crownAlt: `<tg-emoji emoji-id="5816539591812845173">👑</tg-emoji>`,
-
-  // ── Gems / top-up value ──
   gem: `<tg-emoji emoji-id="5767137507879685567">💎</tg-emoji>`,
-  gemAlt: `<tg-emoji emoji-id="5769454896138949400">💎</tg-emoji>`,
-  gemAlt2: `<tg-emoji emoji-id="5767209624675553166">💎</tg-emoji>`,
-  gemAlt3: `<tg-emoji emoji-id="5881741026476953961">💎</tg-emoji>`,
-  gemAlt4: `<tg-emoji emoji-id="5891216553260617496">💎</tg-emoji>`,
-  gemAlt5: `<tg-emoji emoji-id="5890886540858494906">💎</tg-emoji>`,
-
-  gemDiamond: `<tg-emoji emoji-id="5987899526973756690">💍</tg-emoji>`,
-
-  // ── Money / wallet ──
   money: `<tg-emoji emoji-id="5990147899403539264">💰</tg-emoji>`,
-
-  // ── Speed / instant ──
-  bolt: `<tg-emoji emoji-id="5890847821728322055">⚡️</tg-emoji>`,
-  boltAlt: `<tg-emoji emoji-id="5900140601948507995">⚡️</tg-emoji>`,
-  boltAlt2: `<tg-emoji emoji-id="5989800724312101453">⚡️</tg-emoji>`,
-  boltAlt3: `<tg-emoji emoji-id="5987803826512466184">⚡</tg-emoji>`,
-
-  // ── Trust / security / support ──
   shield: `<tg-emoji emoji-id="6028551194861899805">🛡</tg-emoji>`,
-  shieldAlt: `<tg-emoji emoji-id="6028117381690167734">🛡</tg-emoji>`,
   hero: `<tg-emoji emoji-id="5917896855743631129">🦸</tg-emoji>`,
-
-  // ── Confirmations / celebration ──
-  check: `<tg-emoji emoji-id="6030437742066798869">✅</tg-emoji>`,
-  checkAlt: `<tg-emoji emoji-id="6028565819225542441">✅</tg-emoji>`,
-  checkAlt2: `<tg-emoji emoji-id="6030430277413638534">✅</tg-emoji>`,
   party: `<tg-emoji emoji-id="5989848973974704652">🎉</tg-emoji>`,
-  fireworks: `<tg-emoji emoji-id="6028575719125159808">🎆</tg-emoji>`,
-  champagne: `<tg-emoji emoji-id="6028192874330328851">🍾</tg-emoji>`,
-
-  // ── Highlights / sparkle ──
   sparkles: `<tg-emoji emoji-id="5987715818337603766">✨</tg-emoji>`,
-  sparklesAlt: `<tg-emoji emoji-id="5990073381720953601">✨</tg-emoji>`,
-  star: `<tg-emoji emoji-id="6028477497518068483">🌟</tg-emoji>`,
   rainbow: `<tg-emoji emoji-id="5897824076977671910">🌈</tg-emoji>`,
-  rainbowAlt: `<tg-emoji emoji-id="5989971676895383397">🌈</tg-emoji>`,
   disco: `<tg-emoji emoji-id="6028306016653807599">🪩</tg-emoji>`,
-
-  // ── Notifications ──
   bell: `<tg-emoji emoji-id="5915814406490427591">🔔</tg-emoji>`,
-  bellAlt: `<tg-emoji emoji-id="5915548015438860430">🔔</tg-emoji>`,
-
-  // ── Points of interest ──
   pin: `<tg-emoji emoji-id="5967276872134824140">📍</tg-emoji>`,
   eyes: `<tg-emoji emoji-id="5897520981135593826">👁</tg-emoji>`,
-  eyesAlt: `<tg-emoji emoji-id="5965209798864539413">👁</tg-emoji>`,
   calendar: `<tg-emoji emoji-id="5990174326337310665">🗓</tg-emoji>`,
-
-  // ── Hearts ──
   heart: `<tg-emoji emoji-id="5967787685480239155">❤️</tg-emoji>`,
-  heartAlt: `<tg-emoji emoji-id="5990023912287638128">❤</tg-emoji>`,
-  heartAlt2: `<tg-emoji emoji-id="6028205540188885803">❤</tg-emoji>`,
-  blueHeart: `<tg-emoji emoji-id="6024013544733806978">💙</tg-emoji>`,
-  yellowHeart: `<tg-emoji emoji-id="6028517788606272241">💛</tg-emoji>`,
-  pinkHeart: `<tg-emoji emoji-id="6028404508843842802">💝</tg-emoji>`,
   fireHeart: `<tg-emoji emoji-id="5922274655778903357">❤️‍🔥</tg-emoji>`,
-  fireHeartAlt: `<tg-emoji emoji-id="6024026743168307715">❤️‍🔥</tg-emoji>`,
-  healingHeart: `<tg-emoji emoji-id="5917968238100091256">❤️‍🩹</tg-emoji>`,
-
-  // ── Mood / decorative ──
   moon: `<tg-emoji emoji-id="5897659291967426441">🌕</tg-emoji>`,
   storm: `<tg-emoji emoji-id="5917828256525979606">⛈</tg-emoji>`,
-  zzz: `<tg-emoji emoji-id="5990192906365833967">💤</tg-emoji>`,
-  bomb: `<tg-emoji emoji-id="5987813726412083870">💣</tg-emoji>`,
-  candle: `<tg-emoji emoji-id="6028229488926527911">🕯</tg-emoji>`,
-  cupcake: `<tg-emoji emoji-id="5989809726563553689">🧁</tg-emoji>`,
-  cake: `<tg-emoji emoji-id="6028102254815351491">🎂</tg-emoji>`,
   flower: `<tg-emoji emoji-id="6028195661764103744">💐</tg-emoji>`,
   shoppingBag: `<tg-emoji emoji-id="6028497653799588476">🛍</tg-emoji>`,
+
+  // ── Domain icons (neurotes586 verified) ──
+  profile: `<tg-emoji emoji-id="5870994129244131212">👤</tg-emoji>`,
+  people: `<tg-emoji emoji-id="5870772616305839506">👥</tg-emoji>`,
+  file: `<tg-emoji emoji-id="5870528606328852614">📄</tg-emoji>`,
+  chartUp: `<tg-emoji emoji-id="5870930636742595124">📈</tg-emoji>`,
+  stats: `<tg-emoji emoji-id="5870921681735781843">📊</tg-emoji>`,
+  lockClosed: `<tg-emoji emoji-id="6037249452824072506">🔒</tg-emoji>`,
+  megaphone: `<tg-emoji emoji-id="6039422865189638057">📢</tg-emoji>`,
+  pencil: `<tg-emoji emoji-id="5870676941614354370">✏️</tg-emoji>`,
+  trash: `<tg-emoji emoji-id="5870875489362513438">🗑</tg-emoji>`,
+  paperclip: `<tg-emoji emoji-id="6039451237743595514">📎</tg-emoji>`,
+  link: `<tg-emoji emoji-id="5769289093221454192">🔗</tg-emoji>`,
+  bot: `<tg-emoji emoji-id="6030400221232501136">🤖</tg-emoji>`,
+  hiddenEye: `<tg-emoji emoji-id="6037243349675544634">🙈</tg-emoji>`,
+  download: `<tg-emoji emoji-id="6039802767931871481">⬇️</tg-emoji>`,
+  notification: `<tg-emoji emoji-id="6039486778597970865">🔔</tg-emoji>`,
+  gift: `<tg-emoji emoji-id="6032644646587338669">🎁</tg-emoji>`,
+  clock: `<tg-emoji emoji-id="5983150113483134607">⏰</tg-emoji>`,
+  hooray: `<tg-emoji emoji-id="6041731551845159060">🎉</tg-emoji>`,
+  write: `<tg-emoji emoji-id="5870753782874246579">✍️</tg-emoji>`,
+  media: `<tg-emoji emoji-id="6035128606563241721">🖼</tg-emoji>`,
+  geoPin: `<tg-emoji emoji-id="6042011682497106307">📍</tg-emoji>`,
+  wallet: `<tg-emoji emoji-id="5769126056262898415">👛</tg-emoji>`,
+  box: `<tg-emoji emoji-id="5884479287171485878">📦</tg-emoji>`,
+  calendarAlt: `<tg-emoji emoji-id="5890937706803894250">📅</tg-emoji>`,
+  tag: `<tg-emoji emoji-id="5886285355279193209">🏷</tg-emoji>`,
+  smile: `<tg-emoji emoji-id="5870764288364252592">😊</tg-emoji>`,
 } as const;
 
 export type EmojiKey = keyof typeof EMOJI;
+
+/** Custom-emoji IDs for InlineKeyboard / Keyboard `.icon()` calls. */
+export const EMOJI_ID = {
+  // Reply + inline main menu
+  products: "6028497653799588476", // 🛍 shoppingBag (Taj)
+  orders: "5884479287171485878", // 📦 box
+  favourites: "5874948844935974490", // ⭐️ star
+  payments: "5990147899403539264", // 💰 money (Taj)
+  profile: "5870994129244131212", // 👤 profile
+  support: "6039422865189638057", // 📢 megaphone
+  // Navigation
+  back: "5877536313623711363", // ⬅️
+  cancel: "5258226313285607065", // ❌
+  home: "5873147866364514353", // 🏠
+  // Confirm / success
+  confirm: "5920052658743283381", // ✅
+  // Domain icons (reusable)
+  box: "5884479287171485878",
+  check: "5920052658743283381",
+  star: "5874948844935974490",
+} as const;

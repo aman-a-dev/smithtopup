@@ -6,7 +6,7 @@ import type { BotContext } from "../context";
 import { navRow } from "../keyboards";
 import { resetFlow } from "../session";
 import { safeEditOrSend } from "../helpers/render";
-import { EMOJI } from "../emoji";
+import { EMOJI, EMOJI_ID } from "../emoji";
 
 export async function showFavourites(ctx: BotContext) {
   resetFlow(ctx);
@@ -24,7 +24,7 @@ export async function showFavourites(ctx: BotContext) {
   if (!favs.length) {
     await safeEditOrSend(
       ctx,
-      `<b>${EMOJI.star} You haven't favourited any products yet.</b>`,
+      `${EMOJI.star} <b>You haven't favourited any products yet.</b>`,
       navRow(),
     );
     return;
@@ -34,11 +34,16 @@ export async function showFavourites(ctx: BotContext) {
   const kb = new InlineKeyboard();
   for (const f of favs) {
     lines.push(
-      `<b>• ${f.product.name} — ${formatPrice(Number(f.product.sellPriceEtb))} (${f.product.category.name})</b>`,
+      `${EMOJI.fireHeart} <b>${f.product.name}</b> — ${formatPrice(Number(f.product.sellPriceEtb))} <i>(${f.product.category.name})</i>`,
     );
-    kb.text(`✖ ${f.product.name.slice(0, 20)}`, `fav:remove:${f.productId}`).row();
+    kb.text(
+      `Remove ${f.product.name.slice(0, 20)}`,
+      `fav:remove:${f.productId}`,
+    )
+      .icon(EMOJI_ID.cancel)
+      .row();
   }
-  kb.text("🏠 Home", "nav:home");
+  kb.text("Home", "nav:home").icon(EMOJI_ID.home);
 
   await safeEditOrSend(ctx, lines.join("\n"), kb);
 }

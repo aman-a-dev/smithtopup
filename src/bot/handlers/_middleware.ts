@@ -29,12 +29,13 @@ export const resolveBotUser: MiddlewareFn<BotContext> = async (ctx, next) => {
   state.user = user;
 
   // Persist userId on the session row for observability (best-effort).
-  await prisma.botSession
-    .updateMany({
-      where: { chatId: String(ctx.chat?.id ?? "") },
-      data: { userId: user.id },
-    })
-    .catch(() => null);
-
+  if (ctx.chat?.id) {
+    await prisma.botSession
+      .updateMany({
+        where: { chatId: String(ctx.chat.id) },
+        data: { userId: user.id },
+      })
+      .catch(() => null);
+  }
   return next();
 };
