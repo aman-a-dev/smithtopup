@@ -1,5 +1,7 @@
 "use client";
 
+import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { motion } from "motion/react";
 import {
   IconUsers,
@@ -9,6 +11,9 @@ import {
   IconBox,
   IconWallet,
   IconPlugConnected,
+  IconRefresh,
+  IconTrash,
+  IconSend,
 } from "@tabler/icons-react";
 import { Bar, BarChart, CartesianGrid, XAxis } from "recharts";
 
@@ -33,23 +38,20 @@ import {
   EmptyTitle,
   EmptyDescription,
 } from "@/components/ui/empty";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Spinner } from "@/components/ui/spinner";
+import { toast } from "@/components/ui/toast";
+import { ConfirmDialog } from "@/components/blocks/confirm-dialog";
+import { BroadcastDialog } from "@/components/admin/broadcast-dialog";
 import {
   ChartContainer,
   ChartTooltip,
   ChartTooltipContent,
   type ChartConfig,
 } from "@/components/ui/chart";
-import { cn, formatPrice } from "@/lib/utils"
+import { cn, formatPrice } from "@/lib/utils";
 import type { OrderStatus, PaymentStatus } from "@/generated/prisma/enums";
-
-import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
-import { IconRefresh, IconTrash } from "@tabler/icons-react";
-import { Button } from "@/components/ui/button";
-import { Spinner } from "@/components/ui/spinner";
-import { toast } from "@/components/ui/toast";
-import { ConfirmDialog } from "@/components/blocks/confirm-dialog";
 import {
   deleteAllAwaitingPaymentOrders,
   syncProductPrices,
@@ -61,7 +63,7 @@ interface AdminDashboardProps {
 }
 
 // ─────────────────────────────────────────────
-// Status maps (same palette as order-card / payment-card)
+// Status maps
 // ─────────────────────────────────────────────
 
 const ORDER_STATUS_LABEL: Record<OrderStatus, string> = {
@@ -110,11 +112,6 @@ const PAYMENT_STATUS_STYLE: Record<PaymentStatus, string> = {
   FAILED: "text-destructive",
 };
 
-// ─────────────────────────────────────────────
-// Motion helper — staggered fade/slide-up, same easing used across
-// order-card / payment-card / big-category-card.
-// ─────────────────────────────────────────────
-
 function fadeUp(index: number) {
   return {
     initial: { opacity: 0, y: 8 },
@@ -128,9 +125,9 @@ const chartConfig = {
 } satisfies ChartConfig;
 
 export function AdminDashboard({ stats }: AdminDashboardProps) {
-
   const router = useRouter();
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [broadcastOpen, setBroadcastOpen] = useState(false);
   const [deleting, startDelete] = useTransition();
   const [syncing, startSync] = useTransition();
 
@@ -218,13 +215,32 @@ export function AdminDashboard({ stats }: AdminDashboardProps) {
     });
   }
 
-
   const kpis = [
-    { label: "Users", value: stats.counts.totalUsers.toLocaleString(), icon: IconUsers },
-    { label: "Orders", value: stats.counts.totalOrders.toLocaleString(), icon: IconShoppingCart },
-    { label: "Verified revenue", value: formatPrice(stats.revenueEtb), icon: IconCoins },
-    { label: "Active products", value: `${stats.counts.activeProducts}/${stats.counts.totalProducts}`, icon: IconBox },
-    { label: "Payments in review", value: stats.counts.reviewPayments.toLocaleString(), icon: IconAlertTriangle },
+    {
+      label: "Users",
+      value: stats.counts.totalUsers.toLocaleString(),
+      icon: IconUsers,
+    },
+    {
+      label: "Orders",
+      value: stats.counts.totalOrders.toLocaleString(),
+      icon: IconShoppingCart,
+    },
+    {
+      label: "Verified revenue",
+      value: formatPrice(stats.revenueEtb),
+      icon: IconCoins,
+    },
+    {
+      label: "Active products",
+      value: `${stats.counts.activeProducts}/${stats.counts.totalProducts}`,
+      icon: IconBox,
+    },
+    {
+      label: "Payments in review",
+      value: stats.counts.reviewPayments.toLocaleString(),
+      icon: IconAlertTriangle,
+    },
   ];
 
   const chartData = stats.ordersByStatus.map((row) => ({
@@ -238,12 +254,26 @@ export function AdminDashboard({ stats }: AdminDashboardProps) {
       <div className="flex flex-wrap items-center gap-2">
         <Button
           type="button"
+          variant="default"
+          size="sm"
+          onClick={() => setBroadcastOpen(true)}
+          disabled={busy}
+        >
+          <IconSend className="size-4" />
+          Broadcast message
+        </Button>
+        <Button
+          type="button"
           variant="outline"
           size="sm"
           onClick={handleSync}
           disabled={busy}
         >
-          {syncing ? <Spinner className="size-4" /> : <IconRefresh className="size-4" />}
+          {syncing ? (
+            <Spinner className="size-4" />
+          ) : (
+            <IconRefresh className="size-4" />
+          )}
           Sync provider prices
         </Button>
         <Button
@@ -253,26 +283,15 @@ export function AdminDashboard({ stats }: AdminDashboardProps) {
           onClick={() => setConfirmDelete(true)}
           disabled={busy}
         >
-          {deleting ? <Spinner className="size-4" /> : <IconTrash className="size-4" />}
+          {deleting ? (
+            <Spinner className="size-4" />
+          ) : (
+            <IconTrash className="size-4" />
+          )}
           Delete awaiting orders
         </Button>
       </div>
 
-      {/* ── Confirmation dialog ── */}
-      <ConfirmDialog
-        open={confirmDelete}
-        onOpenChange={(next) => {
-          if (!deleting) setConfirmDelete(next);
-        }}
-        title="Delete all awaiting orders?"
-        description="This permanently removes every order in AWAITING_PAYMENT status, along with its items and payments. Paid, processing, and completed orders are NOT affected. This cannot be undone."
-        confirmLabel="Delete all"
-        cancelLabel="Cancel"
-        variant="destructive"
-        isLoading={deleting}
-        onConfirm={handleDelete}
-        onCancel={() => setConfirmDelete(false)}
-      />
       {/* ── KPI row ── */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
         {kpis.map((kpi, i) => (
@@ -568,6 +587,24 @@ export function AdminDashboard({ stats }: AdminDashboardProps) {
           </Card>
         </motion.div>
       </div>
+
+      {/* ── Dialogs ── */}
+      <ConfirmDialog
+        open={confirmDelete}
+        onOpenChange={(next) => {
+          if (!deleting) setConfirmDelete(next);
+        }}
+        title="Delete all awaiting orders?"
+        description="This permanently removes every order in AWAITING_PAYMENT status, along with its items and payments. Paid, processing, and completed orders are NOT affected. This cannot be undone."
+        confirmLabel="Delete all"
+        cancelLabel="Cancel"
+        variant="destructive"
+        isLoading={deleting}
+        onConfirm={handleDelete}
+        onCancel={() => setConfirmDelete(false)}
+      />
+
+      <BroadcastDialog open={broadcastOpen} onOpenChange={setBroadcastOpen} />
     </div>
   );
 }
@@ -579,6 +616,11 @@ export function AdminDashboard({ stats }: AdminDashboardProps) {
 export function AdminDashboardSkeleton() {
   return (
     <div className="min-w-0 space-y-4">
+      <div className="flex flex-wrap gap-2">
+        <Skeleton className="h-8 w-40" />
+        <Skeleton className="h-8 w-40" />
+        <Skeleton className="h-8 w-40" />
+      </div>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
         {Array.from({ length: 5 }).map((_, i) => (
           <div key={i} className="min-w-0 rounded-xl border p-4">

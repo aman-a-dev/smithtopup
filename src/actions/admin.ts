@@ -19,6 +19,7 @@ import type {
   UserRole,
 } from "@/generated/prisma/enums";
 import type { Prisma } from "@/generated/prisma/client";
+import { bot } from "@/bot/bot";
 
 // ─────────────────────────────────────────────
 // Shared helpers
@@ -1416,4 +1417,131 @@ export async function syncProductPrices(): Promise<
   revalidatePath("/");
 
   return { ok: true, updated, failed, total };
+}
+
+// ─────────────────────────────────────────────
+// Admin — broadcast announcement
+// ─────────────────────────────────────────────
+
+const broadcastSchema = z.object({
+  title: z
+    .string()
+    .trim()
+    .min(1, "Title must be at least 1 character.")
+    .max(30, "Title must be at most 30 characters.")
+    .optional(),
+  message: z
+    .string()
+    .trim()
+    .min(10, "Message must be at least 10 characters.")
+    .max(500, "Message must be at most 500 characters."),
+  excludeUserIds: z.array(z.string().min(1)).optional(),
+});
+
+export type BroadcastResult =
+  | { ok: true; sent: number; failed: number; total: number }
+  | { ok: false; error: string };
+
+/**
+ * Sends a Telegram message to every user in the DB (optionally excluding
+ * specific user IDs) via the bot. Nothing is stored — this is a one-shot
+ * broadcast.
+ *
+ * Rate-limit strategy:
+ *   Telegram throttles at ~30 messages/sec per bot. We push one message
+ *   every 40 ms (≈25/sec) and insert a 1-second breather every 25 sends
+ *   to stay comfortably inside the limit.
+ *
+ * Note: very large user bases (>500) may exceed the default serverless
+ * request timeout (10 s on Vercel Free). Split broadcasts by using the
+ * "Exclude users" field to send to cohorts in successive runs.
+ */
+export async function broadcastAnnouncement(
+  input: z.infer<typeof broadcastSchema>,
+): Promise<BroadcastResult> {
+  await requireAdminSession();
+
+  const parsed = broadcastSchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      error: parsed.error.issues[0]?.message ?? "Invalid input.",
+    };
+  }
+
+  if (!bot) {
+    return {
+      ok: false,
+      error: "Bot is not initialised on this server. Check BOT_TOKEN.",
+    };
+  }
+
+  const { title, message, excludeUserIds } = parsed.data;
+
+  // Load every user that isn't excluded. `excludeUserIds` holds Prisma
+  // User.id values (not Telegram IDs), matching the schema's primary key.
+  const where =
+    excludeUserIds && excludeUserIds.length > 0
+      ? { id: { notIn: excludeUserIds } }
+      : {};
+
+  const users = await prisma.user.findMany({
+    where,
+    select: { id: true, telegramId: true },
+  });
+
+  const total = users.length;
+  if (total === 0) {
+    return { ok: true, sent: 0, failed: 0, total: 0 };
+  }
+
+  // Bold title on its own line, then the message body. HTML escape the
+  // user-typed pieces so a stray `<` doesn't break Telegram's parser.
+  const payload = title
+    ? `<b>${escapeHtml(title)}</b>\n\n${escapeHtml(message)}`
+    : escapeHtml(message);
+
+  const PER_MESSAGE_DELAY_MS = 40; // ≈25 msgs/sec
+  const BATCH_SIZE = 25;
+  const BATCH_PAUSE_MS = 1_000;
+
+  let sent = 0;
+  let failed = 0;
+
+  for (let i = 0; i < users.length; i++) {
+    const user = users[i];
+
+    try {
+      await bot.api.sendMessage(user.telegramId, payload, {
+        parse_mode: "HTML",
+        //disable_web_page_preview: true,
+      });
+      sent++;
+    } catch (err) {
+      // Common: "403 bot was blocked", "400 chat not found", "429 too many"
+      failed++;
+      console.warn(
+        `[broadcast] failed to send to user ${user.id} (${user.telegramId})`,
+        err instanceof Error ? err.message : err,
+      );
+    }
+
+    const isLast = i === users.length - 1;
+    if (isLast) break;
+
+    if ((i + 1) % BATCH_SIZE === 0) {
+      await new Promise((r) => setTimeout(r, BATCH_PAUSE_MS));
+    } else {
+      await new Promise((r) => setTimeout(r, PER_MESSAGE_DELAY_MS));
+    }
+  }
+
+  return { ok: true, sent, failed, total };
+}
+
+function escapeHtml(str: string): string {
+  return str
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
 }
