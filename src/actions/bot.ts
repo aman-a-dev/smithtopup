@@ -12,6 +12,10 @@ import {
   type VerificationStatusResponse,
 } from "@/lib/payment";
 import {
+  extractReceiptDate,
+  checkReceiptNotBefore,
+} from "@/lib/receipt-date";
+import {
   validatePlayer,
   createOrder as createShopOrder,
   type OrderItem as ShopOrder,
@@ -444,7 +448,21 @@ export async function submitReceiptForOrderBot(
         `but ${totalNum.toFixed(2)} ETB is required.`,
     };
   }
-
+  // ── 4. Payment date (must be strictly after MIN_RECEIPT_DATE) ──
+  const dateCheck = extractReceiptDate(success.receipt);
+  if (!dateCheck.ok) {
+    return {
+      ok: false,
+      code: "RECEIPT_DATE_UNREADABLE",
+      error:
+        "We couldn't confirm when this payment was made. " +
+        "Please contact support with your receipt.",
+    };
+  }
+  const dateError = checkReceiptNotBefore(dateCheck.date);
+  if (dateError) {
+    return { ok: false, code: "RECEIPT_TOO_OLD", error: dateError };
+  }
   // ── Persist payment + mark PAID ──
   try {
     await prisma.$transaction([

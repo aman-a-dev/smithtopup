@@ -10,3 +10,11 @@ export const CHANNELLINK = "https://t.me/ethiosmith"
 export const GROUPLINK = "https://t.me/ETHIOSMITH1"
 
 export const BIGCATEGORYSID = [1, 2]
+
+
+/**
+ * Receipts must be issued on/after this date/time to be accepted.
+ * Ethiopia is UTC+3; the explicit offset keeps parsing correct regardless
+ * of the server's own timezone (Vercel runs UTC by default).
+ */
+export const MIN_RECEIPT_DATE_ISO = "2026-12-07T19:29:48+03:00";
