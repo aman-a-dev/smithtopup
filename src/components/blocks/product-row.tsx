@@ -175,8 +175,8 @@ export function ProductRow({ product, isFavorite = false }: ProductRowProps) {
 
         <ItemMedia
           className={`flex size-10 shrink-0 items-center justify-center rounded-full ${isTopup
-              ? "bg-primary/10 text-primary"
-              : "bg-red-500/10 text-red-600"
+            ? "bg-primary/10 text-primary"
+            : "bg-red-500/10 text-red-600"
             }`}
         >
           {isTopup ? (

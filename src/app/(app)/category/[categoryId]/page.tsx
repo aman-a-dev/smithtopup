@@ -30,18 +30,61 @@ async function CategoryContent({ bigCategoryId }: { bigCategoryId: string }) {
   return <CategoryTap bigCategoryId={bigCategoryId} categories={categories} />;
 }
 
+/**
+ * Mirrors the loaded CategoryTap layout so the transition to real content
+ * causes zero layout shift:
+ *   sticky tabs row → hero banner (aspect 2.5:1) → product rows
+ */
 function CategorySkeleton() {
   return (
-    <div className="p-4 space-y-4">
-      <div className="flex gap-2 overflow-hidden">
-        {Array.from({ length: 5 }).map((_, i) => (
-          <Skeleton key={i} className="h-8 w-24 rounded-full" />
-        ))}
+    <div className="w-full space-y-4">
+      {/* Sticky tabs skeleton — matches TabsList pill row */}
+      <div className="sticky top-0 z-10 bg-background/95 pb-2 pt-2 backdrop-blur supports-[backdrop-filter]:bg-background/60">
+        <div className="flex gap-2 overflow-hidden">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <Skeleton key={i} className="h-9 w-24 shrink-0 rounded-full" />
+          ))}
+        </div>
       </div>
-      <div className="space-y-2">
-        {Array.from({ length: 10 }).map((_, i) => (
-          <Skeleton key={i} className="h-16 w-full rounded-lg" />
-        ))}
+
+      <div className="mt-4 space-y-4">
+        {/* Hero banner skeleton — matches CategoryBanner aspect-[2.5/1] */}
+        <div className="relative aspect-[2.5/1] w-full overflow-hidden rounded-[1.25rem] bg-muted shadow-sm sm:rounded-[1.75rem]">
+          <Skeleton className="absolute inset-0 rounded-none" />
+          {/* Fake gradient + text placeholders to match the real overlay */}
+          <div className="absolute inset-x-0 bottom-0 z-10 space-y-2 p-4 sm:p-5">
+            <Skeleton className="h-5 w-32 rounded-md bg-foreground/10" />
+            <Skeleton className="h-3 w-56 max-w-full rounded-md bg-foreground/10" />
+          </div>
+        </div>
+
+        {/* Product rows skeleton — matches ProductRow Item layout */}
+        <div className="space-y-2">
+          {Array.from({ length: 8 }).map((_, i) => (
+            <div
+              key={i}
+              className="flex items-center gap-3 rounded-xl border border-border/60 bg-card px-3 py-2.5 shadow-sm"
+            >
+              {/* Circular type badge */}
+              <Skeleton className="size-10 shrink-0 rounded-full" />
+
+              {/* Name + price/type pill */}
+              <div className="min-w-0 flex-1 space-y-1.5">
+                <Skeleton className="h-4 w-2/3 rounded-md" />
+                <div className="flex items-center gap-2">
+                  <Skeleton className="h-5 w-16 rounded-md" />
+                  <Skeleton className="h-4 w-24 rounded-full" />
+                </div>
+              </div>
+
+              {/* Heart + Buy buttons */}
+              <div className="flex shrink-0 items-center gap-1.5">
+                <Skeleton className="size-8 rounded-full" />
+                <Skeleton className="h-8 w-16 rounded-full" />
+              </div>
+            </div>
+          ))}
+        </div>
       </div>
     </div>
   );
