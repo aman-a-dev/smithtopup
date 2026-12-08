@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import Image from "next/image";
 import {
   IconHeart,
   IconHeartFilled,
@@ -70,11 +69,6 @@ export function ProductRow({ product, isFavorite = false }: ProductRowProps) {
     warning?: boolean;
     vouchers?: DeliveredVoucher[];
   } | null>(null);
-
-  const imageUrl =
-    product.category?.imageUrl || product.category?.bigCategory?.imageUrl;
-  const icon =
-    product.category?.icon || product.category?.bigCategory?.icon || "🎮";
 
   const isTopup = product.productType === "TOPUP";
   const isVoucher = product.productType === "VOUCHER";
@@ -180,22 +174,15 @@ export function ProductRow({ product, isFavorite = false }: ProductRowProps) {
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-transparent via-transparent to-primary/[0.03] opacity-0 transition-opacity duration-300 group-hover:opacity-100" />
 
         <ItemMedia
-          variant="image"
-          className="relative size-14 shrink-0 overflow-hidden rounded-lg ring-1 ring-border/50"
+          className={`flex size-10 shrink-0 items-center justify-center rounded-full ${isTopup
+              ? "bg-primary/10 text-primary"
+              : "bg-red-500/10 text-red-600"
+            }`}
         >
-          {imageUrl ? (
-            <Image
-              src={`https://shop2topup.com/api/public/img/${imageUrl}?w=128&q=80`}
-              alt={product.name}
-              width={64}
-              height={64}
-              quality={90}
-              className="size-full object-cover transition-transform duration-300 group-hover:scale-105"
-            />
+          {isTopup ? (
+            <IconShoppingBag className="size-4" />
           ) : (
-            <div className="flex size-full items-center justify-center bg-gradient-to-br from-primary/10 to-primary/5 text-lg">
-              {icon}
-            </div>
+            <IconTicket className="size-4" />
           )}
         </ItemMedia>
 
@@ -208,10 +195,10 @@ export function ProductRow({ product, isFavorite = false }: ProductRowProps) {
             <span className="inline-flex items-center rounded-md bg-primary/10 px-2 py-0.5 text-base font-bold tabular-nums tracking-tight text-primary">
               {formatPrice(product.sellPriceEtb)}
             </span>
-            <br />
             <span className="inline-flex items-center gap-1.5 rounded-full bg-secondary/80 px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
               <span
-                className={`size-1.5 rounded-full ${isTopup ? "bg-primary" : "bg-red-700"}`}
+                className={`size-1.5 rounded-full ${isTopup ? "bg-primary" : "bg-red-700"
+                  }`}
               />
               {isTopup ? "Direct Top-up" : "Voucher"}
             </span>

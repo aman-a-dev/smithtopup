@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { CategoryBanner } from "./category-banner";
 import { ProductRow } from "./product-row";
 import { getUserFavourites } from "@/actions/user";
 import type { CategoryModel, ProductModel } from "@/generated/prisma/models";
@@ -16,8 +17,6 @@ export function CategoryTap({ bigCategoryId, categories }: CategoryTapProps) {
   const [activeTab, setActiveTab] = useState(categories[0]?.id || "");
   const [favoriteIds, setFavoriteIds] = useState<Set<string>>(new Set());
 
-  // Load current favourites once — lets ProductRow render the correct initial
-  // heart state so the toggle stays in sync with the DB.
   useEffect(() => {
     let cancelled = false;
     getUserFavourites()
@@ -58,8 +57,13 @@ export function CategoryTap({ bigCategoryId, categories }: CategoryTapProps) {
           <TabsContent
             key={cat.id}
             value={cat.id}
-            className="mt-4 focus-visible:outline-none"
+            className="mt-4 space-y-4 focus-visible:outline-none"
           >
+            <CategoryBanner
+              category={cat}
+              priority={cat.id === activeTab}
+            />
+
             <div className="space-y-2">
               {cat.products.length > 0 ? (
                 cat.products.map((product) => (
