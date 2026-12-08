@@ -48,7 +48,7 @@ export default function AdminPaymentsPage() {
   const [counts, setCounts] = useState<PaymentStatusCounts | null>(null);
   const [searchInput, setSearchInput] = useState("");
   const [activeSearch, setActiveSearch] = useState("");
-  const [filter, setFilter] = useState<PaymentsFilter>("needs_review");
+  const [filter, setFilter] = useState<PaymentsFilter>("all");
   const [page, setPage] = useState(1);
   const [selectedPaymentId, setSelectedPaymentId] = useState<string | null>(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
