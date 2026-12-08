@@ -278,7 +278,7 @@
 //     await prisma.$disconnect();
 //   });
 
-
+/*
 import "dotenv/config";
 import prisma from "@/lib/prisma";
 import {
@@ -693,3 +693,4 @@ main()
     await prisma.$disconnect();
   });
 
+*/
