@@ -7,6 +7,10 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import {
   getAccount,
+  getBigCategories,
+  getCategories,
+  getSubCategories,
+  listOrders,
   getSubCategoryPrice,
   type AccountInfo,
   type PriceInfo,
@@ -20,7 +24,7 @@ import type {
 } from "@/generated/prisma/enums";
 import type { Prisma } from "@/generated/prisma/client";
 import { bot } from "@/bot/bot";
-
+;
 // ─────────────────────────────────────────────
 // Shared helpers
 // ─────────────────────────────────────────────
@@ -370,6 +374,7 @@ export interface AdminOrder {
   status: OrderStatus;
   totalAmountEtb: number;
   createdAt: string;
+  updatedAt: string;
   userId: string;
   user: {
     id: string;
@@ -1544,4 +1549,99 @@ function escapeHtml(str: string): string {
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;");
+}
+
+
+// ─────────────────────────────────────────────
+// Delete operations
+// ─────────────────────────────────────────────
+
+export async function deleteUser(userId: string): Promise<
+  { ok: true } | { ok: false; error: string }
+> {
+  await requireAdminSession();
+  try {
+    // User.orders has no onDelete (default Restrict). A user with orders
+    // cannot be deleted until those orders are gone.
+    await prisma.user.delete({ where: { id: userId } });
+    revalidatePath("/admin/users");
+    return { ok: true };
+  } catch (err) {
+    if ((err as { code?: string }).code === "P2003") {
+      return {
+        ok: false,
+        error: "This user still has orders. Delete or reassign their orders first.",
+      };
+    }
+    return { ok: false, error: errorMessage(err, "Couldn't delete user.") };
+  }
+}
+
+export async function deleteOrder(orderId: string): Promise<
+  { ok: true } | { ok: false; error: string }
+> {
+  await requireAdminSession();
+  try {
+    // OrderItem + Payment cascade (schema onDelete: Cascade).
+    await prisma.order.delete({ where: { id: orderId } });
+    revalidatePath("/admin/orders");
+    revalidatePath("/admin/payments");
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: errorMessage(err, "Couldn't delete order.") };
+  }
+}
+
+export async function deletePayment(paymentId: string): Promise<
+  { ok: true } | { ok: false; error: string }
+> {
+  await requireAdminSession();
+  try {
+    await prisma.payment.delete({ where: { id: paymentId } });
+    revalidatePath("/admin/payments");
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: errorMessage(err, "Couldn't delete payment.") };
+  }
+}
+
+// ─────────────────────────────────────────────
+// Shop2Topup live data
+// ─────────────────────────────────────────────
+
+export async function getShop2TopupAccount() {
+  await requireAdminSession();
+  return withTimeout(getAccount(), 6_000, "shop2topup /account");
+}
+
+export async function getShop2TopupBigCategories() {
+  await requireAdminSession();
+  return withTimeout(getBigCategories(true), 6_000, "shop2topup big-categories");
+}
+
+export async function getShop2TopupCategories(bigCategoryId?: number) {
+  await requireAdminSession();
+  return withTimeout(
+    getCategories({ bigCategoryId, forUI: true }),
+    6_000,
+    "shop2topup categories",
+  );
+}
+
+export async function getShop2TopupSubCategories(categoryId?: number) {
+  await requireAdminSession();
+  return withTimeout(
+    getSubCategories(categoryId),
+    6_000,
+    "shop2topup subcategories",
+  );
+}
+
+export async function getShop2TopupOrders(params?: {
+  page?: number;
+  limit?: number;
+  status?: string;
+}) {
+  await requireAdminSession();
+  return withTimeout(listOrders(params), 8_000, "shop2topup orders");
 }

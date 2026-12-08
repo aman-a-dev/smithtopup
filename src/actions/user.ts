@@ -23,6 +23,10 @@ import {
   createOrder as createShopOrder,
   type OrderItem as ShopOrder,
 } from "@/lib/shop2topup";
+import {
+  ensureProviderCanCover,
+  PROVIDER_LOW_BALANCE_MESSAGE,
+} from "@/lib/provider-balance";
 import { PAYMENTNAME, PAYMENTNUMBER } from "@/lib/constants";
 
 // ─────────────────────────────────────────────
@@ -385,6 +389,12 @@ function mapShopError(err: unknown): string {
     case "PRODUCT_UNAVAILABLE":
     case "OUT_OF_STOCK":
       return "This product is currently unavailable.";
+    case "INSUFFICIENT_BALANCE":
+    case "RELOAD_REQUIRED":
+      return PROVIDER_LOW_BALANCE_MESSAGE;
+    case "ACCOUNT_FROZEN":
+    case "ACCOUNT_DISABLED":
+      return "Ordering is temporarily paused. Please try again later.";
     case "INVALID_REQUIREMENTS":
     case "VALIDATION_ERROR":
       return "Some required fields are missing or invalid. Please check your inputs.";
@@ -395,7 +405,57 @@ function mapShopError(err: unknown): string {
       return "Couldn't verify player. Please check your details and try again.";
   }
 }
+/**
+ * Provider rejections that mean "we couldn't place this order" (as opposed to
+ * "something broke"). These are safe to retry by an admin after topping up.
+ */
+function mapProviderOrderError(err: unknown): {
+  code: string | undefined;
+  message: string;
+  retryableAfterTopUp: boolean;
+} {
+  const code = (err as { code?: string })?.code;
 
+  switch (code) {
+    case "INSUFFICIENT_BALANCE":
+      return {
+        code,
+        message: "Supplier wallet insufficient at order time.",
+        retryableAfterTopUp: true,
+      };
+    case "RELOAD_REQUIRED":
+      return {
+        code,
+        message: "Supplier account must be reloaded before ordering.",
+        retryableAfterTopUp: true,
+      };
+    case "PRICE_INCREASED":
+      return {
+        code,
+        message: "Supplier price rose above the protected expected price.",
+        retryableAfterTopUp: true,
+      };
+    case "PRODUCT_UNAVAILABLE":
+    case "OUT_OF_STOCK":
+      return {
+        code,
+        message: "Product went out of stock before the order was placed.",
+        retryableAfterTopUp: false,
+      };
+    case "ACCOUNT_FROZEN":
+      return {
+        code,
+        message: "Supplier account is frozen.",
+        retryableAfterTopUp: false,
+      };
+    default:
+      return {
+        code,
+        message: err instanceof Error ? err.message : String(err),
+        retryableAfterTopUp: false,
+      };
+  }
+}
 // ─────────────────────────────────────────────
 // Step 2a — create a pending order (before payment)
 // ─────────────────────────────────────────────
@@ -410,8 +470,7 @@ const createPendingOrderSchema = z.object({
 
 export type CreatePendingOrderResult =
   | { ok: true; orderId: string; reference: string; totalAmountEtb: string }
-  | { ok: false; error: string };
-
+  | { ok: false; error: string; code?: string };
 function extractPlayerFields(requirements: Record<string, string>) {
   const primaryIdKey =
     Object.keys(requirements).find((k) =>
@@ -458,7 +517,18 @@ export async function createPendingOrder(
   if (!product.providerItemId) {
     return { ok: false, error: "This product cannot be fulfilled online." };
   }
+  // ── Provider wallet guard ──
+  // Compare our supplier cost (USD, provider price × quantity) against the
+  // shop2topup wallet. Refusing here means the buyer is stopped *before*
+  // they send any Telebirr money, not after.
+  const providerCostUsd = product.providerPriceUsd
+    ? product.providerPriceUsd.mul(quantity).toString()
+    : null;
 
+  const balance = await ensureProviderCanCover(providerCostUsd);
+  if (!balance.ok) {
+    return { ok: false, error: balance.error, code: balance.code };
+  }
   const totalAmount = product.sellPriceEtb.mul(quantity);
   const { playerId, serverId } = extractPlayerFields(requirements);
 
@@ -649,7 +719,20 @@ export async function submitReceiptAndFulfill(
   const itemExpectedUnitPriceUsd = item.expectedUnitPriceUsd?.toString();
 
   const totalNum = Number(orderTotalEtb);
+  // ── Provider wallet guard (pre-payment) ──
+  // This is the important one: once verifyReceipt() succeeds, the customer's
+  // ETB is gone. If the supplier wallet can't fund POST /orders/create we'd
+  // have taken money for an order we cannot place. Check first.
+  const unitCostUsd =
+    product.providerPriceUsd ?? item.expectedUnitPriceUsd ?? null;
+  const providerCostUsd = unitCostUsd
+    ? unitCostUsd.mul(itemQuantity).toString()
+    : null;
 
+  const balance = await ensureProviderCanCover(providerCostUsd);
+  if (!balance.ok) {
+    return { ok: false, code: balance.code, error: balance.error };
+  }
   // ── Extract the receipt ──
   const extracted = extractReceiptFromAnyInput(receiptInput);
   if (!extracted) {
@@ -935,6 +1018,8 @@ export async function submitReceiptAndFulfill(
     };
   } catch (err) {
     // Payment is captured but provider failed. Hand off to admin review.
+    const mapped = mapProviderOrderError(err);
+
     await prisma.order.update({
       where: { id: orderIdLocal },
       data: { status: "MANUAL_REVIEW" },
@@ -942,7 +1027,12 @@ export async function submitReceiptAndFulfill(
     await prisma.orderItem.update({
       where: { id: item.id },
       data: {
-        providerResponse: { error: String(err) } as unknown as object,
+        providerResponse: {
+          error: mapped.message,
+          code: mapped.code ?? null,
+          retryableAfterTopUp: mapped.retryableAfterTopUp,
+          at: new Date().toISOString(),
+        } as unknown as object,
       },
     });
 
@@ -950,6 +1040,8 @@ export async function submitReceiptAndFulfill(
       orderId: orderIdLocal,
       reference: orderRefLocal,
       providerOrderId: providerOrderIdLocal,
+      providerErrorCode: mapped.code,
+      retryableAfterTopUp: mapped.retryableAfterTopUp,
       error: err,
     });
 
@@ -1015,7 +1107,13 @@ export async function placeOrderWithVerifiedPayment(
 
   const totalAmount = product.sellPriceEtb.mul(quantity);
   const totalNum = Number(totalAmount);
-
+  const providerCostUsd = product.providerPriceUsd
+    ? product.providerPriceUsd.mul(quantity).toString()
+    : null;
+  const balance = await ensureProviderCanCover(providerCostUsd);
+  if (!balance.ok) {
+    return { ok: false, error: balance.error, code: balance.code };
+  }
   const normalised = normaliseReceiptInput(receiptInput);
   if (!normalised) {
     return {

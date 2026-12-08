@@ -99,8 +99,14 @@ function DetailSkeleton() {
 export function UserDetailsDialog({
   userId,
   userName,
-}: UserDetailsDialogProps) {
-  const [open, setOpen] = useState(false);
+  open,
+  onOpenChange,
+}: {
+  userId: string;
+  userName: string;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
   const [data, setData] = useState<AdminUserDetails | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -120,20 +126,19 @@ export function UserDetailsDialog({
     }
   }, [userId]);
 
+  // Load when the dialog opens for a new user; clear stale data.
   useEffect(() => {
-    if (open && !data && !loading) {
-      void load();
+    if (!open) {
+      setData(null);
+      setError(null);
+      return;
     }
-  }, [open, data, loading, load]);
+    if (!userId) return;
+    void load();
+  }, [open, userId, load]);
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger
-        render={<Button variant="outline" size="sm" aria-label={`View ${userName}`} />}
-      >
-        <IconEye className="size-4" />
-        View
-      </DialogTrigger>
+    <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="flex max-h-[85vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
         <DialogHeader className="border-b px-4 py-3">
           <DialogTitle className="truncate pr-8">{userName}</DialogTitle>
@@ -159,6 +164,7 @@ export function UserDetailsDialog({
 
           {!loading && !error && data && (
             <>
+              {/* — unchanged body: Orders / Favourites / Payments sections — */}
               <Section
                 icon={<IconShoppingCart className="size-4" />}
                 title={`Orders (${data.orders.length})`}

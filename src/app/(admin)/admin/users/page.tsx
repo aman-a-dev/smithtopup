@@ -1,74 +1,35 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { getAllUsers } from "@/actions/admin";
+import {
+  getAllUsers,
+  getUserDetails,
+  deleteUser,
+  type AdminUserDetails,
+} from "@/actions/admin";
 import { UserDetailsDialog } from "@/components/admin/user-details-dialog";
+import { RelationDialog } from "@/components/admin/relation-dialog";
+import { DeleteButton } from "@/components/admin/delete-button";
+import { Badge } from "@/components/ui/badge";
+import { BooleanBadge, OrderStatusBadge, PaymentStatusBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
-  Empty,
-  EmptyContent,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyTitle,
+  Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle,
 } from "@/components/ui/empty";
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
+  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
 import {
-  Avatar,
-  AvatarFallback,
-  AvatarImage,
+  Avatar, AvatarFallback, AvatarImage,
 } from "@/components/ui/avatar";
-import { IconRefresh, IconSearch } from "@tabler/icons-react";
+import {
+  IconRefresh, IconSearch, IconEye, IconShoppingCart, IconHeart, IconCreditCard,
+} from "@tabler/icons-react";
 import type { UserRole } from "@/generated/prisma/enums";
+import { formatPrice } from "@/lib/utils";
 
-// ─────────────────────────────────────────────
-// Avatar with robust error fallback. Telegram avatar URLs sometimes
-// expire, return 404, or serve mixed-content — Radix's default fallback
-// doesn't always kick in, so we track errors explicitly.
-// ─────────────────────────────────────────────
-
-function UserAvatar({ user }: { user: AdminUser }) {
-  const [imgFailed, setImgFailed] = useState(false);
-
-  useEffect(() => {
-    setImgFailed(false);
-  }, [user.id, user.avatar]);
-
-  const src =
-    user.avatar &&
-      (user.avatar.startsWith("http://") || user.avatar.startsWith("https://"))
-      ? user.avatar
-      : null;
-
-  const showImage = !!src && !imgFailed;
-
-  return (
-    <Avatar>
-      {showImage ? (
-        <AvatarImage
-          key={src}
-          src={src}
-          alt={user.name ?? user.telegramId}
-          referrerPolicy="no-referrer"
-          onError={() => setImgFailed(true)}
-          onLoadingStatusChange={(status) => {
-            if (status === "error") setImgFailed(true);
-          }}
-        />
-      ) : null}
-      <AvatarFallback>{initials(user)}</AvatarFallback>
-    </Avatar>
-  );
-}
-/** Shape returned by `getAllUsers` after `serializeDecimals`. */
 type AdminUser = {
   id: string;
   avatar: string | null;
@@ -83,16 +44,22 @@ type AdminUser = {
 };
 
 function initials(user: AdminUser) {
-  const source = user.name ?? user.username ?? user.telegramId;
-  return source.slice(0, 2).toUpperCase();
+  return (user.name ?? user.username ?? user.telegramId).slice(0, 2).toUpperCase();
 }
 
-function formatDate(iso: string) {
-  return new Date(iso).toLocaleDateString(undefined, {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-  });
+function UserAvatar({ user }: { user: AdminUser }) {
+  const [failed, setFailed] = useState(false);
+  useEffect(() => { setFailed(false); }, [user.id, user.avatar]);
+  const src = user.avatar?.match(/^https?:\/\//) ? user.avatar : null;
+  return (
+    <Avatar>
+      {src && !failed ? (
+        <AvatarImage key={src} src={src} alt={user.name ?? user.telegramId}
+          referrerPolicy="no-referrer" onError={() => setFailed(true)} />
+      ) : null}
+      <AvatarFallback>{initials(user)}</AvatarFallback>
+    </Avatar>
+  );
 }
 
 export default function AdminUsersPage() {
@@ -101,27 +68,41 @@ export default function AdminUsersPage() {
   const [error, setError] = useState<string | null>(null);
   const [searchInput, setSearchInput] = useState("");
   const [activeSearch, setActiveSearch] = useState("");
+  const [detailsUserId, setDetailsUserId] = useState<string | null>(null);
+  const [detailsName, setDetailsName] = useState("");
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const [relationUser, setRelationUser] = useState<AdminUser | null>(null);
+  const [relationTab, setRelationTab] = useState<"orders" | "favourites" | "payments">("orders");
+  const [relationData, setRelationData] = useState<AdminUserDetails | null>(null);
+  const [relationLoading, setRelationLoading] = useState(false);
+  const [relationError, setRelationError] = useState<string | null>(null);
 
   const load = useCallback(async (query: string) => {
-    setLoading(true);
-    setError(null);
+    setLoading(true); setError(null);
     try {
       const result = await getAllUsers(query || undefined);
       setUsers(result as unknown as AdminUser[]);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load users.");
-    } finally {
-      setLoading(false);
-    }
+    } finally { setLoading(false); }
   }, []);
 
-  useEffect(() => {
-    void load(activeSearch);
-  }, [load, activeSearch]);
+  useEffect(() => { void load(activeSearch); }, [load, activeSearch]);
+
+  const loadRelation = useCallback(async (userId: string) => {
+    setRelationLoading(true); setRelationError(null);
+    try { setRelationData(await getUserDetails(userId)); }
+    catch (err) { setRelationError(err instanceof Error ? err.message : "Failed to load."); }
+    finally { setRelationLoading(false); }
+  }, []);
+
+  const openRelation = (user: AdminUser, tab: typeof relationTab) => {
+    setRelationUser(user); setRelationTab(tab); setRelationData(null);
+    void loadRelation(user.id);
+  };
 
   const onSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    setActiveSearch(searchInput.trim());
+    e.preventDefault(); setActiveSearch(searchInput.trim());
   };
 
   return (
@@ -130,59 +111,36 @@ export default function AdminUsersPage() {
         <div>
           <h1 className="font-heading text-2xl font-semibold">Users</h1>
           <p className="text-sm text-muted-foreground">
-            Browse every account, drill into their orders, favourites, and
-            payments.
+            Every account with all scalar fields. Relations open in dialogs.
           </p>
         </div>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => void load(activeSearch)}
-          disabled={loading}
-        >
-          <IconRefresh className="size-4" />
-          Refresh
+        <Button variant="outline" size="sm" onClick={() => void load(activeSearch)} disabled={loading}>
+          <IconRefresh className="size-4" /> Refresh
         </Button>
       </div>
 
       <form onSubmit={onSubmit} className="flex gap-2">
         <div className="relative flex-1">
           <IconSearch className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-            placeholder="Search by name, username, or Telegram ID"
-            className="pl-9"
-            aria-label="Search users"
-          />
+          <Input value={searchInput} onChange={(e) => setSearchInput(e.target.value)}
+            placeholder="Search by name, username, or Telegram ID" className="pl-9" />
         </div>
-        <Button type="submit" disabled={loading}>
-          Search
-        </Button>
+        <Button type="submit" disabled={loading}>Search</Button>
       </form>
 
       {loading && (
         <div className="space-y-3">
           <Skeleton className="h-10 w-full" />
-          {Array.from({ length: 6 }).map((_, i) => (
-            <Skeleton key={i} className="h-14 w-full" />
-          ))}
+          {Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-14 w-full" />)}
         </div>
       )}
 
       {!loading && error && (
         <Empty>
-          <EmptyHeader>
-            <EmptyTitle>Couldn&apos;t load users</EmptyTitle>
-            <EmptyDescription>{error}</EmptyDescription>
-          </EmptyHeader>
+          <EmptyHeader><EmptyTitle>Couldn&apos;t load users</EmptyTitle><EmptyDescription>{error}</EmptyDescription></EmptyHeader>
           <EmptyContent>
-            <Button
-              variant="outline"
-              onClick={() => void load(activeSearch)}
-            >
-              <IconRefresh className="size-4" />
-              Retry
+            <Button variant="outline" onClick={() => void load(activeSearch)}>
+              <IconRefresh className="size-4" /> Retry
             </Button>
           </EmptyContent>
         </Empty>
@@ -192,77 +150,66 @@ export default function AdminUsersPage() {
         <Empty>
           <EmptyHeader>
             <EmptyTitle>No users found</EmptyTitle>
-            <EmptyDescription>
-              {activeSearch
-                ? "No accounts match that search."
-                : "No users have signed up yet."}
-            </EmptyDescription>
+            <EmptyDescription>{activeSearch ? "No accounts match that search." : "No users have signed up yet."}</EmptyDescription>
           </EmptyHeader>
         </Empty>
       )}
 
       {!loading && !error && users && users.length > 0 && (
-        <div className="rounded-xl border bg-card">
+        <div className="overflow-x-auto rounded-xl border bg-card">
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>User</TableHead>
-                <TableHead>Telegram ID</TableHead>
-                <TableHead>Role</TableHead>
-                <TableHead className="text-right">Orders</TableHead>
-                <TableHead className="text-right">Favourites</TableHead>
-                <TableHead>Joined</TableHead>
+                <TableHead>avatar</TableHead>
+                <TableHead>name</TableHead>
+                <TableHead>telegramId</TableHead>
+                <TableHead>username</TableHead>
+                <TableHead>phone</TableHead>
+                <TableHead>role</TableHead>
+                <TableHead>createdAt</TableHead>
+                <TableHead>updatedAt</TableHead>
+                <TableHead className="text-right">Relations</TableHead>
                 <TableHead className="w-24 text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {users.map((user) => (
                 <TableRow key={user.id}>
-                  <TableCell>
-                    <div className="flex items-center gap-3">
-                      <UserAvatar user={user} />
-                      <div className="flex min-w-0 flex-col">
-                        <span className="truncate font-medium">
-                          {user.name ?? "Unnamed user"}
-                        </span>
-                        {user.username ? (
-                          <span className="truncate text-xs text-muted-foreground">
-                            @{user.username}
-                          </span>
-                        ) : null}
-                      </div>
+                  <TableCell><UserAvatar user={user} /></TableCell>
+                  <TableCell className="max-w-32 truncate font-medium">{user.name ?? "—"}</TableCell>
+                  <TableCell className="font-mono text-xs">{user.telegramId}</TableCell>
+                  <TableCell className="text-xs">{user.username ? `@${user.username}` : "—"}</TableCell>
+                  <TableCell className="text-xs">{user.phone ?? "—"}</TableCell>
+                  <TableCell><Badge variant={user.role === "ADMIN" ? "default" : "secondary"}>{user.role}</Badge></TableCell>
+                  <TableCell className="whitespace-nowrap text-xs text-muted-foreground">{new Date(user.createdAt).toLocaleDateString()}</TableCell>
+                  <TableCell className="whitespace-nowrap text-xs text-muted-foreground">{new Date(user.updatedAt).toLocaleDateString()}</TableCell>
+                  <TableCell className="text-right">
+                    <div className="flex items-center justify-end gap-1">
+                      <Button variant="ghost" size="icon-sm" onClick={() => openRelation(user, "orders")} aria-label="View orders">
+                        <IconShoppingCart className="size-4" />
+                      </Button>
+                      <Button variant="ghost" size="icon-sm" onClick={() => openRelation(user, "favourites")} aria-label="View favourites">
+                        <IconHeart className="size-4" />
+                      </Button>
+                      <Button variant="ghost" size="icon-sm" onClick={() => openRelation(user, "payments")} aria-label="View payments">
+                        <IconCreditCard className="size-4" />
+                      </Button>
                     </div>
                   </TableCell>
-                  <TableCell className="font-mono text-xs">
-                    {user.telegramId}
-                  </TableCell>
-                  <TableCell>
-                    <span
-                      className={
-                        user.role === "ADMIN"
-                          ? "rounded-md bg-primary px-2 py-0.5 text-xs font-medium text-primary-foreground"
-                          : "rounded-md bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground"
-                      }
-                    >
-                      {user.role}
-                    </span>
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {user._count.orders}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {user._count.favourites}
-                  </TableCell>
-                  <TableCell className="text-xs text-muted-foreground">
-                    {formatDate(user.createdAt)}
-                  </TableCell>
                   <TableCell className="text-right">
-                    <UserDetailsDialog
-                      userId={user.id}
-                      userName={
-                        user.name ?? user.username ?? user.telegramId
-                      }
-                    />
+                    <div className="flex items-center justify-end gap-1">
+                      <Button variant="ghost" size="icon-sm"
+                        onClick={() => { setDetailsUserId(user.id); setDetailsName(user.name ?? user.username ?? user.telegramId); setDetailsOpen(true); }}
+                        aria-label={`View ${user.name ?? user.telegramId}`}>
+                        <IconEye className="size-4" />
+                      </Button>
+                      <DeleteButton
+                        label={`user ${user.name ?? user.telegramId}`}
+                        description="Deleting a user with orders will be refused by the database. Remove their orders first."
+                        onDelete={() => deleteUser(user.id)}
+                        onDeleted={() => void load(activeSearch)}
+                      />
+                    </div>
                   </TableCell>
                 </TableRow>
               ))}
@@ -270,6 +217,67 @@ export default function AdminUsersPage() {
           </Table>
         </div>
       )}
+
+      <UserDetailsDialog
+        userId={detailsUserId ?? ""}
+        userName={detailsName}
+        open={detailsOpen}
+        onOpenChange={(next) => {
+          setDetailsOpen(next);
+          if (!next) { setDetailsUserId(null); setDetailsName(""); }
+        }}
+      />
+      <RelationDialog<NonNullable<AdminUserDetails["orders"]>[number]>
+        open={!!relationUser && relationTab === "orders"}
+        onOpenChange={(next) => { if (!next) setRelationUser(null); }}
+        title={`Orders · ${relationUser?.name ?? relationUser?.telegramId ?? ""}`}
+        description="Every order placed by this user."
+        loading={relationLoading}
+        error={relationError}
+        onRetry={() => relationUser && void loadRelation(relationUser.id)}
+        columns={[
+          { key: "ref", header: "Reference", render: (r) => r.reference },
+          { key: "status", header: "Status", render: (r) => <OrderStatusBadge status={r.status} /> },
+          { key: "total", header: "Total ETB", align: "right", render: (r) => formatPrice(r.totalAmountEtb) },
+          { key: "created", header: "Created", render: (r) => new Date(r.createdAt).toLocaleDateString() },
+        ]}
+        rows={relationData?.orders ?? null}
+        emptyMessage="This user has no orders."
+      />
+
+      <RelationDialog<NonNullable<AdminUserDetails["favourites"]>[number]>
+        open={!!relationUser && relationTab === "favourites"}
+        onOpenChange={(next) => { if (!next) setRelationUser(null); }}
+        title={`Favourites · ${relationUser?.name ?? relationUser?.telegramId ?? ""}`}
+        description="Products this user has saved."
+        loading={relationLoading}
+        error={relationError}
+        onRetry={() => relationUser && void loadRelation(relationUser.id)}
+        columns={[
+          { key: "name", header: "Product", render: (r) => r.product.name },
+          { key: "price", header: "Sell ETB", align: "right", render: (r) => formatPrice(r.product.sellPriceEtb) },
+          { key: "active", header: "Available", render: (r) => <BooleanBadge active={r.product.isActive && r.product.inStock} label={r.product.isActive && r.product.inStock ? "Yes" : "No"} /> },
+        ]}
+        rows={relationData?.favourites ?? null}
+        emptyMessage="No favourites."
+      />
+
+      <RelationDialog<NonNullable<AdminUserDetails["payments"]>[number]>
+        open={!!relationUser && relationTab === "payments"}
+        onOpenChange={(next) => { if (!next) setRelationUser(null); }}
+        title={`Payments · ${relationUser?.name ?? relationUser?.telegramId ?? ""}`}
+        description="Every payment linked to this user’s orders."
+        loading={relationLoading}
+        error={relationError}
+        onRetry={() => relationUser && void loadRelation(relationUser.id)}
+        columns={[
+          { key: "receipt", header: "Receipt", render: (r) => r.receiptReference },
+          { key: "status", header: "Status", render: (r) => <PaymentStatusBadge status={r.status} /> },
+          { key: "amount", header: "Amount ETB", align: "right", render: (r) => formatPrice(r.amountEtb) },
+        ]}
+        rows={relationData?.payments ?? null}
+        emptyMessage="No payments."
+      />
     </div>
   );
 }

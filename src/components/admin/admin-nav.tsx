@@ -12,6 +12,7 @@ import {
   IconShoppingBag,
   IconSitemap,
   IconArrowBackUp,
+  IconApi
 } from "@tabler/icons-react"
 
 
@@ -42,6 +43,7 @@ const adminNavItems: AdminNavItem[] = [
   { href: "/admin/users", label: "Users", icon: IconUsers },
   { href: "/admin/catalog", label: "Catalog", icon: IconSitemap },
   { href: "/admin/products", label: "Products", icon: IconShoppingBag },
+  { href: "/admin/shop2topup", label: "Shop2Topup", icon: IconApi },
 ]
 
 function isActive(pathname: string, href: string) {

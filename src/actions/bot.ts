@@ -20,6 +20,10 @@ import {
   createOrder as createShopOrder,
   type OrderItem as ShopOrder,
 } from "@/lib/shop2topup";
+import {
+  ensureProviderCanCover,
+  PROVIDER_LOW_BALANCE_MESSAGE,
+} from "@/lib/provider-balance";
 import { PAYMENTNAME, PAYMENTNUMBER } from "@/lib/constants";
 import type { OrderStatus } from "@/generated/prisma/enums";
 
@@ -131,6 +135,8 @@ export async function validatePlayerForProductBot(
 
 function mapShopError(err: unknown): string {
   const code = (err as { code?: string })?.code;
+  const details = (err as { details?: { message?: string } })?.details;
+
   switch (code) {
     case "PLAYER_NOT_FOUND":
       return "Player not found. Check your ID and try again.";
@@ -141,8 +147,72 @@ function mapShopError(err: unknown): string {
     case "PRODUCT_UNAVAILABLE":
     case "OUT_OF_STOCK":
       return "This product is currently unavailable.";
+    case "INSUFFICIENT_BALANCE":
+    case "RELOAD_REQUIRED":
+      return PROVIDER_LOW_BALANCE_MESSAGE;
+    case "ACCOUNT_FROZEN":
+    case "ACCOUNT_DISABLED":
+      return "Ordering is temporarily paused. Please try again later.";
+    case "INVALID_REQUIREMENTS":
+    case "VALIDATION_ERROR":
+      return "Some required fields are missing or invalid. Please check your inputs.";
     default:
+      if (details?.message) {
+        return details.message;
+      }
       return "Couldn't verify player. Please check your details and try again.";
+  }
+}
+
+/**
+ * Provider rejections that mean "we couldn't place this order" (as opposed to
+ * "something broke"). These are safe to retry by an admin after topping up.
+ */
+function mapProviderOrderError(err: unknown): {
+  code: string | undefined;
+  message: string;
+  retryableAfterTopUp: boolean;
+} {
+  const code = (err as { code?: string })?.code;
+
+  switch (code) {
+    case "INSUFFICIENT_BALANCE":
+      return {
+        code,
+        message: "Supplier wallet insufficient at order time.",
+        retryableAfterTopUp: true,
+      };
+    case "RELOAD_REQUIRED":
+      return {
+        code,
+        message: "Supplier account must be reloaded before ordering.",
+        retryableAfterTopUp: true,
+      };
+    case "PRICE_INCREASED":
+      return {
+        code,
+        message: "Supplier price rose above the protected expected price.",
+        retryableAfterTopUp: true,
+      };
+    case "PRODUCT_UNAVAILABLE":
+    case "OUT_OF_STOCK":
+      return {
+        code,
+        message: "Product went out of stock before the order was placed.",
+        retryableAfterTopUp: false,
+      };
+    case "ACCOUNT_FROZEN":
+      return {
+        code,
+        message: "Supplier account is frozen.",
+        retryableAfterTopUp: false,
+      };
+    default:
+      return {
+        code,
+        message: err instanceof Error ? err.message : String(err),
+        retryableAfterTopUp: false,
+      };
   }
 }
 
@@ -162,7 +232,7 @@ const createOrderSchema = z.object({
 
 type CreateOrderResult =
   | { ok: true; orderId: string; reference: string; totalAmountEtb: number }
-  | { ok: false; error: string };
+  | { ok: false; error: string; code?: string };
 
 export async function createAwaitingOrderBot(
   input: z.infer<typeof createOrderSchema>,
@@ -177,6 +247,18 @@ export async function createAwaitingOrderBot(
   if (!product) return { ok: false, error: "Product unavailable." };
   if (!product.providerItemId) {
     return { ok: false, error: "This product cannot be fulfilled online." };
+  }
+
+  // ── Provider wallet guard ──
+  // Same check as user.ts. Block the buyer *before* they send Telebirr
+  // money, not after POST /orders/create fails with INSUFFICIENT_BALANCE.
+  const providerCostUsd = product.providerPriceUsd
+    ? product.providerPriceUsd.mul(parsed.data.quantity).toString()
+    : null;
+
+  const balance = await ensureProviderCanCover(providerCostUsd);
+  if (!balance.ok) {
+    return { ok: false, error: balance.error, code: balance.code };
   }
 
   const total = product.sellPriceEtb.mul(parsed.data.quantity);
@@ -330,6 +412,32 @@ export async function submitReceiptForOrderBot(
   const isVoucher = product.productType === "VOUCHER";
   const totalNum = Number(orderTotalEtb);
 
+  // ── Provider wallet guard (pre-payment) ──
+  // Critical: once verifyReceipt succeeds the customer's ETB is gone.
+  // If the supplier wallet can't fund the order we'd take money for
+  // something we cannot deliver. Take the max of the current price and
+  // the price snapshot locked at order creation — the provider may
+  // charge up to `expected_unit_price`, so underestimating here would
+  // reopen the exact race this guard exists to close.
+  const currentUsd = product.providerPriceUsd;
+  const snapshotUsd = item.expectedUnitPriceUsd;
+  const unitCostUsd =
+    !currentUsd
+      ? snapshotUsd
+      : !snapshotUsd
+        ? currentUsd
+        : currentUsd.gt(snapshotUsd)
+          ? currentUsd
+          : snapshotUsd;
+  const providerCostUsd = unitCostUsd
+    ? unitCostUsd.mul(itemQuantity).toString()
+    : null;
+
+  const balance = await ensureProviderCanCover(providerCostUsd);
+  if (!balance.ok) {
+    return { ok: false, code: balance.code, error: balance.error };
+  }
+
   // ── Extract the receipt ──
   const extracted = extractReceiptFromAnyInput(parsed.data.receiptInput);
   if (!extracted) {
@@ -448,6 +556,7 @@ export async function submitReceiptForOrderBot(
         `but ${totalNum.toFixed(2)} ETB is required.`,
     };
   }
+
   // ── 4. Payment date (must be strictly after MIN_RECEIPT_DATE) ──
   const dateCheck = extractReceiptDate(success.receipt);
   if (!dateCheck.ok) {
@@ -463,6 +572,7 @@ export async function submitReceiptForOrderBot(
   if (dateError) {
     return { ok: false, code: "RECEIPT_TOO_OLD", error: dateError };
   }
+
   // ── Persist payment + mark PAID ──
   try {
     await prisma.$transaction([
@@ -604,6 +714,9 @@ export async function submitReceiptForOrderBot(
       vouchers,
     };
   } catch (err) {
+    // Payment is captured but provider failed. Hand off to admin review.
+    const mapped = mapProviderOrderError(err);
+
     await prisma.order.update({
       where: { id: orderIdLocal },
       data: { status: "MANUAL_REVIEW" },
@@ -611,7 +724,12 @@ export async function submitReceiptForOrderBot(
     await prisma.orderItem.update({
       where: { id: item.id },
       data: {
-        providerResponse: { error: String(err) } as unknown as object,
+        providerResponse: {
+          error: mapped.message,
+          code: mapped.code ?? null,
+          retryableAfterTopUp: mapped.retryableAfterTopUp,
+          at: new Date().toISOString(),
+        } as unknown as object,
       },
     });
 
@@ -619,6 +737,8 @@ export async function submitReceiptForOrderBot(
       orderId: orderIdLocal,
       reference: orderRefLocal,
       providerOrderId: providerOrderIdLocal,
+      providerErrorCode: mapped.code,
+      retryableAfterTopUp: mapped.retryableAfterTopUp,
       error: err,
     });
 

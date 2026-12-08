@@ -1,3 +1,4 @@
+"use client";
 import { mergeProps } from "@base-ui/react/merge-props"
 import { useRender } from "@base-ui/react/use-render"
 import { cva, type VariantProps } from "class-variance-authority"
@@ -49,3 +50,34 @@ function Badge({
 }
 
 export { Badge, badgeVariants }
+
+
+
+
+import {
+  formatOrderStatus,
+  formatPaymentStatus,
+  orderStatusClass,
+  paymentStatusClass,
+} from "@/lib/order-status";
+import type { OrderStatus, PaymentStatus } from "@/generated/prisma/enums";
+
+export function OrderStatusBadge({ status }: { status: OrderStatus }) {
+  return (
+    <Badge variant="outline" className={cn("font-medium", orderStatusClass(status))}>
+      {formatOrderStatus(status)}
+    </Badge>
+  );
+}
+
+export function PaymentStatusBadge({ status }: { status: PaymentStatus }) {
+  return (
+    <Badge variant="outline" className={cn("font-medium", paymentStatusClass(status))}>
+      {formatPaymentStatus(status)}
+    </Badge>
+  );
+}
+
+export function BooleanBadge({ active, label }: { active: boolean; label: string }) {
+  return <Badge variant={active ? "default" : "secondary"}>{label}</Badge>;
+}
