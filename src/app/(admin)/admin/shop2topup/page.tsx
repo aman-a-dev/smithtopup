@@ -12,14 +12,27 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
-  Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle,
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyTitle,
 } from "@/components/ui/empty";
 import {
-  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
 } from "@/components/ui/table";
 import { IconRefresh } from "@tabler/icons-react";
 import type {
-  AccountInfo, BigCategory, Category, SubCategory, OrderItem,
+  AccountInfo,
+  BigCategory,
+  Category,
+  SubCategory,
+  OrderItem,
 } from "@/lib/shop2topup";
 
 type Result<T> = { ok: true; data: T } | { ok: false; error: string };
@@ -33,7 +46,9 @@ export default function Shop2TopupPage() {
   const [bigCats, setBigCats] = useState<Result<BigCategory[]> | null>(null);
   const [categories, setCategories] = useState<Result<Category[]> | null>(null);
   const [subCats, setSubCats] = useState<Result<SubCategory[]> | null>(null);
-  const [orders, setOrders] = useState<Result<{ orders: OrderItem[] }> | null>(null);
+  const [orders, setOrders] = useState<Result<{ orders: OrderItem[] }> | null>(
+    null,
+  );
 
   const [loading, setLoading] = useState(true);
   const [topLevelError, setTopLevelError] = useState<string | null>(null);
@@ -59,28 +74,54 @@ export default function Shop2TopupPage() {
       setAccount(
         a.status === "fulfilled"
           ? a.value
-          : { ok: false, error: a.reason instanceof Error ? a.reason.message : "Failed to load account" },
+          : {
+            ok: false,
+            error:
+              a.reason instanceof Error
+                ? a.reason.message
+                : "Failed to load account",
+          },
       );
       setBigCats(
         b.status === "fulfilled"
           ? b.value
-          : { ok: false, error: b.reason instanceof Error ? b.reason.message : "Failed to load big categories" },
+          : {
+            ok: false,
+            error:
+              b.reason instanceof Error
+                ? b.reason.message
+                : "Failed to load big categories",
+          },
       );
       setCategories(
         c.status === "fulfilled"
           ? c.value
-          : { ok: false, error: c.reason instanceof Error ? c.reason.message : "Failed to load categories" },
+          : {
+            ok: false,
+            error:
+              c.reason instanceof Error
+                ? c.reason.message
+                : "Failed to load categories",
+          },
       );
       setOrders(
         o.status === "fulfilled"
           ? o.value
-          : { ok: false, error: o.reason instanceof Error ? o.reason.message : "Failed to load orders" },
+          : {
+            ok: false,
+            error:
+              o.reason instanceof Error
+                ? o.reason.message
+                : "Failed to load orders",
+          },
       );
     } catch (err) {
       // Defensive: Promise.allSettled shouldn't throw, but if something
       // catastrophically fails we still release the loading state.
       setTopLevelError(
-        err instanceof Error ? err.message : "Something went wrong loading Shop2Topup.",
+        err instanceof Error
+          ? err.message
+          : "Something went wrong loading Shop2Topup.",
       );
     } finally {
       setLoading(false);
@@ -108,7 +149,10 @@ export default function Shop2TopupPage() {
         if (!cancelled) {
           setSubCats({
             ok: false,
-            error: err instanceof Error ? err.message : "Failed to load subcategories",
+            error:
+              err instanceof Error
+                ? err.message
+                : "Failed to load subcategories",
           });
         }
       })
@@ -120,12 +164,21 @@ export default function Shop2TopupPage() {
     };
   }, [selectedCatId]);
 
-  const filteredCats =
-    selectedBigId != null && categories?.ok
-      ? categories.data.filter((c) => c.big_category_id === selectedBigId)
-      : categories?.ok
-        ? categories.data
-        : [];
+  // ── defensive derived values (the crash fix) ──────────────────────────
+  const bigCatList: BigCategory[] = bigCats?.ok ? (bigCats.data ?? []) : [];
+
+  const catList: Category[] = categories?.ok ? (categories.data ?? []) : [];
+
+  const filteredCats: Category[] =
+    selectedBigId != null
+      ? catList.filter((c) => c.big_category_id === selectedBigId)
+      : catList;
+
+  const subCatList: SubCategory[] = subCats?.ok ? (subCats.data ?? []) : [];
+
+  const orderList: OrderItem[] = orders?.ok
+    ? (orders.data?.orders ?? [])
+    : [];
 
   const showSubs = selectedCatId != null;
 
@@ -136,10 +189,16 @@ export default function Shop2TopupPage() {
           <h1 className="font-heading text-2xl font-semibold">Shop2Topup</h1>
           <p className="text-sm text-muted-foreground">
             Live provider data from <code className="text-xs">/account</code>,{" "}
-            <code className="text-xs">/catalog/*</code> and <code className="text-xs">/orders</code>.
+            <code className="text-xs">/catalog/*</code> and{" "}
+            <code className="text-xs">/orders</code>.
           </p>
         </div>
-        <Button variant="outline" size="sm" onClick={loadAll} disabled={loading}>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={loadAll}
+          disabled={loading}
+        >
           <IconRefresh className="size-4" /> Refresh all
         </Button>
       </div>
@@ -166,7 +225,9 @@ export default function Shop2TopupPage() {
           <div className="grid gap-2 rounded-xl border bg-muted/20 p-3 text-sm sm:grid-cols-3">
             <div>
               <span className="text-muted-foreground">Wallet</span>
-              <div className="font-medium tabular-nums">{account.data.wallet}</div>
+              <div className="font-medium tabular-nums">
+                {account.data.wallet}
+              </div>
             </div>
             <div>
               <span className="text-muted-foreground">Username</span>
@@ -175,7 +236,9 @@ export default function Shop2TopupPage() {
             <div>
               <span className="text-muted-foreground">Status</span>
               <div>
-                <Badge variant={account.data.enabled ? "default" : "destructive"}>
+                <Badge
+                  variant={account.data.enabled ? "default" : "destructive"}
+                >
                   {account.data.enabled ? "Enabled" : "Disabled"}
                 </Badge>
               </div>
@@ -192,31 +255,37 @@ export default function Shop2TopupPage() {
         <h2 className="text-sm font-semibold">Big categories</h2>
         {loading ? <Skeleton className="h-16 w-full" /> : null}
         {!loading && bigCats?.ok ? (
-          <div className="flex flex-wrap gap-2">
-            <Button
-              variant={selectedBigId === null ? "default" : "outline"}
-              size="sm"
-              onClick={() => {
-                setSelectedBigId(null);
-                setSelectedCatId(null);
-              }}
-            >
-              All
-            </Button>
-            {bigCats.data.map((bc) => (
+          bigCatList.length > 0 ? (
+            <div className="flex flex-wrap gap-2">
               <Button
-                key={bc.id}
+                variant={selectedBigId === null ? "default" : "outline"}
                 size="sm"
-                variant={selectedBigId === bc.id ? "default" : "outline"}
                 onClick={() => {
-                  setSelectedBigId(bc.id);
+                  setSelectedBigId(null);
                   setSelectedCatId(null);
                 }}
               >
-                {bc.name} #{bc.id}
+                All
               </Button>
-            ))}
-          </div>
+              {bigCatList.map((bc) => (
+                <Button
+                  key={bc.id}
+                  size="sm"
+                  variant={selectedBigId === bc.id ? "default" : "outline"}
+                  onClick={() => {
+                    setSelectedBigId(bc.id);
+                    setSelectedCatId(null);
+                  }}
+                >
+                  {bc.name} #{bc.id}
+                </Button>
+              ))}
+            </div>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              Provider returned no big categories.
+            </p>
+          )
         ) : null}
         {!loading && bigCats && !bigCats.ok ? (
           <p className="text-sm text-destructive">{bigCats.error}</p>
@@ -226,29 +295,38 @@ export default function Shop2TopupPage() {
       {/* Categories */}
       <section className="space-y-2">
         <h2 className="text-sm font-semibold">
-          Categories {selectedBigId != null ? `· bigCategoryId=${selectedBigId}` : ""}
+          Categories{" "}
+          {selectedBigId != null ? `· bigCategoryId=${selectedBigId}` : ""}
         </h2>
         {loading ? <Skeleton className="h-16 w-full" /> : null}
         {!loading && categories?.ok ? (
-          <div className="flex flex-wrap gap-2">
-            <Button
-              variant={selectedCatId === null ? "default" : "outline"}
-              size="sm"
-              onClick={() => setSelectedCatId(null)}
-            >
-              All
-            </Button>
-            {filteredCats.map((c) => (
+          filteredCats.length > 0 ? (
+            <div className="flex flex-wrap gap-2">
               <Button
-                key={c.id}
+                variant={selectedCatId === null ? "default" : "outline"}
                 size="sm"
-                variant={selectedCatId === c.id ? "default" : "outline"}
-                onClick={() => setSelectedCatId(c.id)}
+                onClick={() => setSelectedCatId(null)}
               >
-                {c.name} #{c.id}
+                All
               </Button>
-            ))}
-          </div>
+              {filteredCats.map((c) => (
+                <Button
+                  key={c.id}
+                  size="sm"
+                  variant={selectedCatId === c.id ? "default" : "outline"}
+                  onClick={() => setSelectedCatId(c.id)}
+                >
+                  {c.name} #{c.id}
+                </Button>
+              ))}
+            </div>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              {selectedBigId != null
+                ? "This big category has no categories."
+                : "Provider returned no categories."}
+            </p>
+          )
         ) : null}
         {!loading && categories && !categories.ok ? (
           <p className="text-sm text-destructive">{categories.error}</p>
@@ -258,7 +336,8 @@ export default function Shop2TopupPage() {
       {/* Subcategories — only shown after a category is picked */}
       <section className="space-y-2">
         <h2 className="text-sm font-semibold">
-          Subcategories {selectedCatId != null ? `· categoryId=${selectedCatId}` : ""}
+          Subcategories{" "}
+          {selectedCatId != null ? `· categoryId=${selectedCatId}` : ""}
         </h2>
         {!showSubs ? (
           <p className="text-xs text-muted-foreground">
@@ -266,7 +345,7 @@ export default function Shop2TopupPage() {
           </p>
         ) : null}
         {showSubs && subLoading ? <Skeleton className="h-48 w-full" /> : null}
-        {showSubs && !subLoading && subCats?.ok && subCats.data.length > 0 ? (
+        {showSubs && !subLoading && subCats?.ok && subCatList.length > 0 ? (
           <div className="overflow-x-auto rounded-xl border bg-card">
             <Table>
               <TableHeader>
@@ -280,10 +359,14 @@ export default function Shop2TopupPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {subCats.data.map((s) => (
+                {subCatList.map((s) => (
                   <TableRow key={s.item_id}>
-                    <TableCell className="font-mono text-xs">{s.item_id}</TableCell>
-                    <TableCell className="max-w-48 truncate">{s.name}</TableCell>
+                    <TableCell className="font-mono text-xs">
+                      {s.item_id}
+                    </TableCell>
+                    <TableCell className="max-w-48 truncate">
+                      {s.name}
+                    </TableCell>
                     <TableCell className="text-xs text-muted-foreground">
                       {s.category_name}
                     </TableCell>
@@ -302,7 +385,7 @@ export default function Shop2TopupPage() {
             </Table>
           </div>
         ) : null}
-        {showSubs && !subLoading && subCats?.ok && subCats.data.length === 0 ? (
+        {showSubs && !subLoading && subCats?.ok && subCatList.length === 0 ? (
           <p className="text-sm text-muted-foreground">
             This category has no subcategories.
           </p>
@@ -316,7 +399,7 @@ export default function Shop2TopupPage() {
       <section className="space-y-2">
         <h2 className="text-sm font-semibold">Recent provider orders</h2>
         {loading ? <Skeleton className="h-48 w-full" /> : null}
-        {!loading && orders?.ok && orders.data.orders.length > 0 ? (
+        {!loading && orders?.ok && orderList.length > 0 ? (
           <div className="overflow-x-auto rounded-xl border bg-card">
             <Table>
               <TableHeader>
@@ -331,7 +414,7 @@ export default function Shop2TopupPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {orders.data.orders.map((o) => (
+                {orderList.map((o) => (
                   <TableRow key={o.order_id}>
                     <TableCell className="font-mono text-[10px]">
                       {o.order_id.slice(0, 8)}…
@@ -352,7 +435,9 @@ export default function Shop2TopupPage() {
                     <TableCell className="max-w-40 truncate text-xs">
                       {o.subcategory_name}
                     </TableCell>
-                    <TableCell className="text-right tabular-nums">{o.quantity}</TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {o.quantity}
+                    </TableCell>
                     <TableCell className="text-right tabular-nums">
                       {fmtUsd(o.charged_amount)}
                     </TableCell>
@@ -368,8 +453,10 @@ export default function Shop2TopupPage() {
             </Table>
           </div>
         ) : null}
-        {!loading && orders?.ok && orders.data.orders.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No provider orders yet.</p>
+        {!loading && orders?.ok && orderList.length === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            No provider orders yet.
+          </p>
         ) : null}
         {!loading && orders && !orders.ok ? (
           <p className="text-sm text-destructive">{orders.error}</p>

@@ -1612,13 +1612,21 @@ export async function deletePayment(paymentId: string): Promise<
 // Shop2Topup live data
 // ─────────────────────────────────────────────
 //
-// Each helper:
+// shop2topup has been observed returning payloads in two shapes:
+//   flat:   { success: true, big_categories: [...] }
+//   nested: { success: true, data: { big_categories: [...] } }
+// (see the `player` / `data` normalization in src/lib/shop2topup.ts for the
+// same pattern on /player/validate).
+//
+// Every helper below:
 //   1. Catches requireAdmin() failures and returns { ok: false } instead of
 //      throwing — a throw from a client-called server action unmounts the
 //      React tree and shows Telegram's "page couldn't load".
-//   2. Unwraps the shop2topup envelope ({ success, ...payload }) into the
-//      plain payload, so the client sees clean data.
-//   3. Uses withTimeout() so a slow provider resolves with { ok: false }
+//   2. Normalizes across both shapes via extractArray / extractObject.
+//   3. Validates that the extracted value really has the expected shape;
+//      lists fall back to [] so the client never sees `undefined`, and
+//      objects (account) throw a real error so we see it in logs.
+//   4. Uses withTimeout() so a slow provider resolves with { ok: false }
 //      rather than hanging the caller.
 
 async function guardedRequireAdmin(): Promise<
@@ -1635,14 +1643,55 @@ async function guardedRequireAdmin(): Promise<
   }
 }
 
-export async function getShop2TopupAccount(): Promise<ProviderResult<AccountInfo>> {
+/** Pull an array out of either `res[key]` or `res.data[key]`. */
+function extractArray<T>(res: unknown, key: string): T[] {
+  const raw = res as Record<string, unknown> | null | undefined;
+  if (!raw) return [];
+
+  const direct = raw[key];
+  if (Array.isArray(direct)) return direct as T[];
+
+  const data = raw.data as Record<string, unknown> | undefined;
+  if (data) {
+    const nested = data[key];
+    if (Array.isArray(nested)) return nested as T[];
+  }
+
+  return [];
+}
+
+/** Pull an object out of either `res[key]` or `res.data[key]`. */
+function extractObject<T>(res: unknown, key: string): T | undefined {
+  const raw = res as Record<string, unknown> | null | undefined;
+  if (!raw) return undefined;
+
+  const direct = raw[key];
+  if (direct && typeof direct === "object") return direct as T;
+
+  const data = raw.data as Record<string, unknown> | undefined;
+  if (data) {
+    const nested = data[key];
+    if (nested && typeof nested === "object") return nested as T;
+  }
+
+  return undefined;
+}
+
+export async function getShop2TopupAccount(): Promise<
+  ProviderResult<AccountInfo>
+> {
   const auth = await guardedRequireAdmin();
   if (!auth.ok) return auth;
 
   return withTimeout(
     (async () => {
       const res = await getAccount();
-      return (res as unknown as { account: AccountInfo }).account;
+      const account = extractObject<AccountInfo>(res, "account");
+      if (!account) {
+        console.error("[shop2topup] /account unexpected payload", res);
+        throw new Error("Provider returned an unexpected account payload.");
+      }
+      return account;
     })(),
     6_000,
     "shop2topup /account",
@@ -1658,8 +1707,7 @@ export async function getShop2TopupBigCategories(): Promise<
   return withTimeout(
     (async () => {
       const res = await getBigCategories(true);
-      return (res as unknown as { big_categories: BigCategory[] })
-        .big_categories;
+      return extractArray<BigCategory>(res, "big_categories");
     })(),
     6_000,
     "shop2topup big-categories",
@@ -1675,7 +1723,7 @@ export async function getShop2TopupCategories(
   return withTimeout(
     (async () => {
       const res = await getCategories({ bigCategoryId, forUI: true });
-      return (res as unknown as { categories: Category[] }).categories;
+      return extractArray<Category>(res, "categories");
     })(),
     6_000,
     "shop2topup categories",
@@ -1697,8 +1745,7 @@ export async function getShop2TopupSubCategories(
   return withTimeout(
     (async () => {
       const res = await getSubCategories(categoryId);
-      return (res as unknown as { subcategories: SubCategory[] })
-        .subcategories;
+      return extractArray<SubCategory>(res, "subcategories");
     })(),
     6_000,
     "shop2topup subcategories",
@@ -1709,32 +1756,14 @@ export async function getShop2TopupOrders(params?: {
   page?: number;
   limit?: number;
   status?: string;
-}): Promise<
-  ProviderResult<{
-    orders: OrderItem[];
-    pagination: {
-      page: number;
-      limit: number;
-      total: number;
-      total_pages: number;
-    };
-  }>
-> {
+}): Promise<ProviderResult<{ orders: OrderItem[] }>> {
   const auth = await guardedRequireAdmin();
   if (!auth.ok) return auth;
 
   return withTimeout(
     (async () => {
       const res = await listOrders(params);
-      return res as unknown as {
-        orders: OrderItem[];
-        pagination: {
-          page: number;
-          limit: number;
-          total: number;
-          total_pages: number;
-        };
-      };
+      return { orders: extractArray<OrderItem>(res, "orders") };
     })(),
     8_000,
     "shop2topup orders",
