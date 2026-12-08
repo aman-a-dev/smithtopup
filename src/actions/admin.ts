@@ -13,6 +13,10 @@ import {
   listOrders,
   getSubCategoryPrice,
   type AccountInfo,
+  type BigCategory,
+  type Category,
+  type SubCategory,
+  type OrderItem,
   type PriceInfo,
 } from "@/lib/shop2topup";
 import { getStatus as getLinksEtStatus } from "@/lib/payment";
@@ -24,7 +28,7 @@ import type {
 } from "@/generated/prisma/enums";
 import type { Prisma } from "@/generated/prisma/client";
 import { bot } from "@/bot/bot";
-;
+
 // ─────────────────────────────────────────────
 // Shared helpers
 // ─────────────────────────────────────────────
@@ -1551,7 +1555,6 @@ function escapeHtml(str: string): string {
     .replace(/>/g, "&gt;");
 }
 
-
 // ─────────────────────────────────────────────
 // Delete operations
 // ─────────────────────────────────────────────
@@ -1608,30 +1611,95 @@ export async function deletePayment(paymentId: string): Promise<
 // ─────────────────────────────────────────────
 // Shop2Topup live data
 // ─────────────────────────────────────────────
+//
+// Each helper:
+//   1. Catches requireAdmin() failures and returns { ok: false } instead of
+//      throwing — a throw from a client-called server action unmounts the
+//      React tree and shows Telegram's "page couldn't load".
+//   2. Unwraps the shop2topup envelope ({ success, ...payload }) into the
+//      plain payload, so the client sees clean data.
+//   3. Uses withTimeout() so a slow provider resolves with { ok: false }
+//      rather than hanging the caller.
 
-export async function getShop2TopupAccount() {
-  await requireAdminSession();
-  return withTimeout(getAccount(), 6_000, "shop2topup /account");
+async function guardedRequireAdmin(): Promise<
+  { ok: true } | { ok: false; error: string }
+> {
+  try {
+    await requireAdminSession();
+    return { ok: true };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "Not authorized.",
+    };
+  }
 }
 
-export async function getShop2TopupBigCategories() {
-  await requireAdminSession();
-  return withTimeout(getBigCategories(true), 6_000, "shop2topup big-categories");
-}
+export async function getShop2TopupAccount(): Promise<ProviderResult<AccountInfo>> {
+  const auth = await guardedRequireAdmin();
+  if (!auth.ok) return auth;
 
-export async function getShop2TopupCategories(bigCategoryId?: number) {
-  await requireAdminSession();
   return withTimeout(
-    getCategories({ bigCategoryId, forUI: true }),
+    (async () => {
+      const res = await getAccount();
+      return (res as unknown as { account: AccountInfo }).account;
+    })(),
+    6_000,
+    "shop2topup /account",
+  );
+}
+
+export async function getShop2TopupBigCategories(): Promise<
+  ProviderResult<BigCategory[]>
+> {
+  const auth = await guardedRequireAdmin();
+  if (!auth.ok) return auth;
+
+  return withTimeout(
+    (async () => {
+      const res = await getBigCategories(true);
+      return (res as unknown as { big_categories: BigCategory[] })
+        .big_categories;
+    })(),
+    6_000,
+    "shop2topup big-categories",
+  );
+}
+
+export async function getShop2TopupCategories(
+  bigCategoryId?: number,
+): Promise<ProviderResult<Category[]>> {
+  const auth = await guardedRequireAdmin();
+  if (!auth.ok) return auth;
+
+  return withTimeout(
+    (async () => {
+      const res = await getCategories({ bigCategoryId, forUI: true });
+      return (res as unknown as { categories: Category[] }).categories;
+    })(),
     6_000,
     "shop2topup categories",
   );
 }
 
-export async function getShop2TopupSubCategories(categoryId?: number) {
-  await requireAdminSession();
+/**
+ * Subcategories are fetched only for one category at a time.
+ * Calling this without a categoryId asks shop2topup for EVERY subcategory
+ * in the whole catalog — huge payload, easily exceeds the Server Action
+ * response size limit and rejects with a cryptic error. Require the id.
+ */
+export async function getShop2TopupSubCategories(
+  categoryId: number,
+): Promise<ProviderResult<SubCategory[]>> {
+  const auth = await guardedRequireAdmin();
+  if (!auth.ok) return auth;
+
   return withTimeout(
-    getSubCategories(categoryId),
+    (async () => {
+      const res = await getSubCategories(categoryId);
+      return (res as unknown as { subcategories: SubCategory[] })
+        .subcategories;
+    })(),
     6_000,
     "shop2topup subcategories",
   );
@@ -1641,7 +1709,34 @@ export async function getShop2TopupOrders(params?: {
   page?: number;
   limit?: number;
   status?: string;
-}) {
-  await requireAdminSession();
-  return withTimeout(listOrders(params), 8_000, "shop2topup orders");
+}): Promise<
+  ProviderResult<{
+    orders: OrderItem[];
+    pagination: {
+      page: number;
+      limit: number;
+      total: number;
+      total_pages: number;
+    };
+  }>
+> {
+  const auth = await guardedRequireAdmin();
+  if (!auth.ok) return auth;
+
+  return withTimeout(
+    (async () => {
+      const res = await listOrders(params);
+      return res as unknown as {
+        orders: OrderItem[];
+        pagination: {
+          page: number;
+          limit: number;
+          total: number;
+          total_pages: number;
+        };
+      };
+    })(),
+    8_000,
+    "shop2topup orders",
+  );
 }

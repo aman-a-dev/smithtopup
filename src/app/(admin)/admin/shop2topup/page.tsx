@@ -21,49 +21,113 @@ import { IconRefresh } from "@tabler/icons-react";
 import type {
   AccountInfo, BigCategory, Category, SubCategory, OrderItem,
 } from "@/lib/shop2topup";
-import { formatPrice } from "@/lib/utils";
 
-type ProviderResult<T> = { ok: true; data: T } | { ok: false; error: string };
+type Result<T> = { ok: true; data: T } | { ok: false; error: string };
 
 function fmtUsd(v: string | null | undefined) {
   return v == null ? "—" : `$${Number(v).toFixed(6)}`;
 }
 
 export default function Shop2TopupPage() {
-  const [account, setAccount] = useState<ProviderResult<AccountInfo> | null>(null);
-  const [bigCats, setBigCats] = useState<ProviderResult<{ big_categories: BigCategory[] }> | null>(null);
-  const [categories, setCategories] = useState<ProviderResult<{ categories: Category[] }> | null>(null);
-  const [subCats, setSubCats] = useState<ProviderResult<{ subcategories: SubCategory[] }> | null>(null);
-  const [orders, setOrders] = useState<ProviderResult<{ orders: OrderItem[] }> | null>(null);
+  const [account, setAccount] = useState<Result<AccountInfo> | null>(null);
+  const [bigCats, setBigCats] = useState<Result<BigCategory[]> | null>(null);
+  const [categories, setCategories] = useState<Result<Category[]> | null>(null);
+  const [subCats, setSubCats] = useState<Result<SubCategory[]> | null>(null);
+  const [orders, setOrders] = useState<Result<{ orders: OrderItem[] }> | null>(null);
+
   const [loading, setLoading] = useState(true);
+  const [topLevelError, setTopLevelError] = useState<string | null>(null);
+
   const [selectedBigId, setSelectedBigId] = useState<number | null>(null);
   const [selectedCatId, setSelectedCatId] = useState<number | null>(null);
+  const [subLoading, setSubLoading] = useState(false);
 
+  // ── initial load: everything except subcategories ─────────────────────
   const loadAll = useCallback(async () => {
     setLoading(true);
-    const [a, b, c, s, o] = await Promise.all([
-      getShop2TopupAccount(),
-      getShop2TopupBigCategories(),
-      getShop2TopupCategories(),
-      getShop2TopupSubCategories(),
-      getShop2TopupOrders({ limit: 20 }),
-    ]);
-    setAccount(a as ProviderResult<AccountInfo>);
-    setBigCats(b as ProviderResult<{ big_categories: BigCategory[] }>);
-    setCategories(c as ProviderResult<{ categories: Category[] }>);
-    setSubCats(s as ProviderResult<{ subcategories: SubCategory[] }>);
-    setOrders(o as ProviderResult<{ orders: OrderItem[] }>);
-    setLoading(false);
+    setTopLevelError(null);
+    try {
+      const results = await Promise.allSettled([
+        getShop2TopupAccount(),
+        getShop2TopupBigCategories(),
+        getShop2TopupCategories(),
+        getShop2TopupOrders({ limit: 20 }),
+      ]);
+
+      const [a, b, c, o] = results;
+
+      setAccount(
+        a.status === "fulfilled"
+          ? a.value
+          : { ok: false, error: a.reason instanceof Error ? a.reason.message : "Failed to load account" },
+      );
+      setBigCats(
+        b.status === "fulfilled"
+          ? b.value
+          : { ok: false, error: b.reason instanceof Error ? b.reason.message : "Failed to load big categories" },
+      );
+      setCategories(
+        c.status === "fulfilled"
+          ? c.value
+          : { ok: false, error: c.reason instanceof Error ? c.reason.message : "Failed to load categories" },
+      );
+      setOrders(
+        o.status === "fulfilled"
+          ? o.value
+          : { ok: false, error: o.reason instanceof Error ? o.reason.message : "Failed to load orders" },
+      );
+    } catch (err) {
+      // Defensive: Promise.allSettled shouldn't throw, but if something
+      // catastrophically fails we still release the loading state.
+      setTopLevelError(
+        err instanceof Error ? err.message : "Something went wrong loading Shop2Topup.",
+      );
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
-  useEffect(() => { void loadAll(); }, [loadAll]);
+  useEffect(() => {
+    void loadAll();
+  }, [loadAll]);
 
-  const filteredCats = selectedBigId && categories?.ok
-    ? categories.data.categories.filter((c) => c.big_category_id === selectedBigId)
-    : categories?.ok ? categories.data.categories : [];
-  const filteredSubs = selectedCatId && subCats?.ok
-    ? subCats.data.subcategories.filter((s) => s.category_id === selectedCatId)
-    : subCats?.ok ? subCats.data.subcategories : [];
+  // ── subcategories: fetch only when a category is selected ─────────────
+  useEffect(() => {
+    if (selectedCatId == null) {
+      setSubCats(null);
+      setSubLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setSubLoading(true);
+    void getShop2TopupSubCategories(selectedCatId)
+      .then((res) => {
+        if (!cancelled) setSubCats(res);
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setSubCats({
+            ok: false,
+            error: err instanceof Error ? err.message : "Failed to load subcategories",
+          });
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setSubLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedCatId]);
+
+  const filteredCats =
+    selectedBigId != null && categories?.ok
+      ? categories.data.filter((c) => c.big_category_id === selectedBigId)
+      : categories?.ok
+        ? categories.data
+        : [];
+
+  const showSubs = selectedCatId != null;
 
   return (
     <div className="space-y-8 mx-5 my-3">
@@ -80,64 +144,129 @@ export default function Shop2TopupPage() {
         </Button>
       </div>
 
+      {topLevelError ? (
+        <Empty>
+          <EmptyHeader>
+            <EmptyTitle>Couldn&apos;t load Shop2Topup</EmptyTitle>
+            <EmptyDescription>{topLevelError}</EmptyDescription>
+          </EmptyHeader>
+          <EmptyContent>
+            <Button variant="outline" size="sm" onClick={loadAll}>
+              <IconRefresh className="size-4" /> Retry
+            </Button>
+          </EmptyContent>
+        </Empty>
+      ) : null}
+
       {/* Account */}
       <section className="space-y-2">
         <h2 className="text-sm font-semibold">Account</h2>
         {loading ? <Skeleton className="h-20 w-full" /> : null}
         {!loading && account?.ok ? (
           <div className="grid gap-2 rounded-xl border bg-muted/20 p-3 text-sm sm:grid-cols-3">
-            <div><span className="text-muted-foreground">Wallet</span><div className="font-medium tabular-nums">{account.data.wallet}</div></div>
-            <div><span className="text-muted-foreground">Username</span><div className="font-medium">{account.data.username}</div></div>
+            <div>
+              <span className="text-muted-foreground">Wallet</span>
+              <div className="font-medium tabular-nums">{account.data.wallet}</div>
+            </div>
+            <div>
+              <span className="text-muted-foreground">Username</span>
+              <div className="font-medium">{account.data.username}</div>
+            </div>
             <div>
               <span className="text-muted-foreground">Status</span>
-              <div><Badge variant={account.data.enabled ? "default" : "destructive"}>{account.data.enabled ? "Enabled" : "Disabled"}</Badge></div>
+              <div>
+                <Badge variant={account.data.enabled ? "default" : "destructive"}>
+                  {account.data.enabled ? "Enabled" : "Disabled"}
+                </Badge>
+              </div>
             </div>
           </div>
         ) : null}
-        {!loading && account && !account.ok ? <p className="text-sm text-destructive">{account.error}</p> : null}
+        {!loading && account && !account.ok ? (
+          <p className="text-sm text-destructive">{account.error}</p>
+        ) : null}
       </section>
 
       {/* Big categories */}
       <section className="space-y-2">
         <h2 className="text-sm font-semibold">Big categories</h2>
-        {loading ? <Skeleton className="h-32 w-full" /> : null}
+        {loading ? <Skeleton className="h-16 w-full" /> : null}
         {!loading && bigCats?.ok ? (
           <div className="flex flex-wrap gap-2">
-            <Button variant={selectedBigId === null ? "default" : "outline"} size="sm" onClick={() => { setSelectedBigId(null); setSelectedCatId(null); }}>
+            <Button
+              variant={selectedBigId === null ? "default" : "outline"}
+              size="sm"
+              onClick={() => {
+                setSelectedBigId(null);
+                setSelectedCatId(null);
+              }}
+            >
               All
             </Button>
-            {bigCats.data.big_categories.map((bc) => (
-              <Button key={bc.id} size="sm" variant={selectedBigId === bc.id ? "default" : "outline"}
-                onClick={() => { setSelectedBigId(bc.id); setSelectedCatId(null); }}>
+            {bigCats.data.map((bc) => (
+              <Button
+                key={bc.id}
+                size="sm"
+                variant={selectedBigId === bc.id ? "default" : "outline"}
+                onClick={() => {
+                  setSelectedBigId(bc.id);
+                  setSelectedCatId(null);
+                }}
+              >
                 {bc.name} #{bc.id}
               </Button>
             ))}
           </div>
         ) : null}
+        {!loading && bigCats && !bigCats.ok ? (
+          <p className="text-sm text-destructive">{bigCats.error}</p>
+        ) : null}
       </section>
 
       {/* Categories */}
       <section className="space-y-2">
-        <h2 className="text-sm font-semibold">Categories {selectedBigId ? `· bigCategoryId=${selectedBigId}` : ""}</h2>
-        {loading ? <Skeleton className="h-40 w-full" /> : null}
+        <h2 className="text-sm font-semibold">
+          Categories {selectedBigId != null ? `· bigCategoryId=${selectedBigId}` : ""}
+        </h2>
+        {loading ? <Skeleton className="h-16 w-full" /> : null}
         {!loading && categories?.ok ? (
           <div className="flex flex-wrap gap-2">
-            <Button variant={selectedCatId === null ? "default" : "outline"} size="sm" onClick={() => setSelectedCatId(null)}>All</Button>
+            <Button
+              variant={selectedCatId === null ? "default" : "outline"}
+              size="sm"
+              onClick={() => setSelectedCatId(null)}
+            >
+              All
+            </Button>
             {filteredCats.map((c) => (
-              <Button key={c.id} size="sm" variant={selectedCatId === c.id ? "default" : "outline"}
-                onClick={() => setSelectedCatId(c.id)}>
+              <Button
+                key={c.id}
+                size="sm"
+                variant={selectedCatId === c.id ? "default" : "outline"}
+                onClick={() => setSelectedCatId(c.id)}
+              >
                 {c.name} #{c.id}
               </Button>
             ))}
           </div>
         ) : null}
+        {!loading && categories && !categories.ok ? (
+          <p className="text-sm text-destructive">{categories.error}</p>
+        ) : null}
       </section>
 
-      {/* Subcategories */}
+      {/* Subcategories — only shown after a category is picked */}
       <section className="space-y-2">
-        <h2 className="text-sm font-semibold">Subcategories {selectedCatId ? `· categoryId=${selectedCatId}` : ""}</h2>
-        {loading ? <Skeleton className="h-48 w-full" /> : null}
-        {!loading && subCats?.ok && filteredSubs.length > 0 ? (
+        <h2 className="text-sm font-semibold">
+          Subcategories {selectedCatId != null ? `· categoryId=${selectedCatId}` : ""}
+        </h2>
+        {!showSubs ? (
+          <p className="text-xs text-muted-foreground">
+            Pick a category above to load its subcategories.
+          </p>
+        ) : null}
+        {showSubs && subLoading ? <Skeleton className="h-48 w-full" /> : null}
+        {showSubs && !subLoading && subCats?.ok && subCats.data.length > 0 ? (
           <div className="overflow-x-auto rounded-xl border bg-card">
             <Table>
               <TableHeader>
@@ -151,13 +280,21 @@ export default function Shop2TopupPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {filteredSubs.map((s) => (
+                {subCats.data.map((s) => (
                   <TableRow key={s.item_id}>
                     <TableCell className="font-mono text-xs">{s.item_id}</TableCell>
                     <TableCell className="max-w-48 truncate">{s.name}</TableCell>
-                    <TableCell className="text-xs text-muted-foreground">{s.category_name}</TableCell>
-                    <TableCell className="text-right tabular-nums">{fmtUsd(s.price)}</TableCell>
-                    <TableCell><Badge variant={s.in_stock ? "default" : "destructive"}>{s.in_stock ? "Yes" : "No"}</Badge></TableCell>
+                    <TableCell className="text-xs text-muted-foreground">
+                      {s.category_name}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {fmtUsd(s.price)}
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant={s.in_stock ? "default" : "destructive"}>
+                        {s.in_stock ? "Yes" : "No"}
+                      </Badge>
+                    </TableCell>
                     <TableCell className="text-xs">{s.product_type}</TableCell>
                   </TableRow>
                 ))}
@@ -165,7 +302,14 @@ export default function Shop2TopupPage() {
             </Table>
           </div>
         ) : null}
-        {!loading && subCats && !subCats.ok ? <p className="text-sm text-destructive">{subCats.error}</p> : null}
+        {showSubs && !subLoading && subCats?.ok && subCats.data.length === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            This category has no subcategories.
+          </p>
+        ) : null}
+        {showSubs && !subLoading && subCats && !subCats.ok ? (
+          <p className="text-sm text-destructive">{subCats.error}</p>
+        ) : null}
       </section>
 
       {/* Orders */}
@@ -189,20 +333,47 @@ export default function Shop2TopupPage() {
               <TableBody>
                 {orders.data.orders.map((o) => (
                   <TableRow key={o.order_id}>
-                    <TableCell className="font-mono text-[10px]">{o.order_id.slice(0, 8)}…</TableCell>
-                    <TableCell><Badge variant={o.status === "completed" ? "default" : o.status === "refunded" ? "destructive" : "secondary"}>{o.status}</Badge></TableCell>
-                    <TableCell className="max-w-40 truncate text-xs">{o.subcategory_name}</TableCell>
+                    <TableCell className="font-mono text-[10px]">
+                      {o.order_id.slice(0, 8)}…
+                    </TableCell>
+                    <TableCell>
+                      <Badge
+                        variant={
+                          o.status === "completed"
+                            ? "default"
+                            : o.status === "refunded"
+                              ? "destructive"
+                              : "secondary"
+                        }
+                      >
+                        {o.status}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="max-w-40 truncate text-xs">
+                      {o.subcategory_name}
+                    </TableCell>
                     <TableCell className="text-right tabular-nums">{o.quantity}</TableCell>
-                    <TableCell className="text-right tabular-nums">{fmtUsd(o.charged_amount)}</TableCell>
-                    <TableCell className="text-xs">{o.player_name ?? o.player_id}</TableCell>
-                    <TableCell className="whitespace-nowrap text-xs text-muted-foreground">{new Date(o.created_at).toLocaleString()}</TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {fmtUsd(o.charged_amount)}
+                    </TableCell>
+                    <TableCell className="text-xs">
+                      {o.player_name ?? o.player_id}
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
+                      {new Date(o.created_at).toLocaleString()}
+                    </TableCell>
                   </TableRow>
                 ))}
               </TableBody>
             </Table>
           </div>
         ) : null}
-        {!loading && orders && !orders.ok ? <p className="text-sm text-destructive">{orders.error}</p> : null}
+        {!loading && orders?.ok && orders.data.orders.length === 0 ? (
+          <p className="text-sm text-muted-foreground">No provider orders yet.</p>
+        ) : null}
+        {!loading && orders && !orders.ok ? (
+          <p className="text-sm text-destructive">{orders.error}</p>
+        ) : null}
       </section>
     </div>
   );
