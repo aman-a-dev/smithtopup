@@ -129,6 +129,7 @@ export function invalidateProviderBalanceCache(): void {
  * locked with RELOAD_REQUIRED) — the guard then only checks that the account
  * is enabled and lets the provider's own error surface later.
  */
+
 export async function ensureProviderCanCover(
   requiredUsd: string | null,
 ): Promise<BalanceCheck> {
@@ -157,7 +158,10 @@ export async function ensureProviderCanCover(
     };
   }
 
-  if (!account.enabled) {
+  // FIX: Only treat the account as disabled when `enabled` is explicitly `false`.
+  // The sandbox /account response may omit `enabled` entirely (undefined),
+  // which should be treated as "enabled" if the request succeeded.
+  if (account.enabled === false) {
     return {
       ok: false,
       code: "SHOP_UNAVAILABLE",

@@ -52,14 +52,14 @@ async function request<T>(
 /* ---------- Account ---------- */
 
 export interface AccountInfo {
-  id: number;
-  email: string;
-  username: string;
-  client_type: string;
-  wallet: string;
-  enabled: boolean;
-  verified: boolean;
-  created_at: string;
+  id?: number;
+  email?: string;
+  username?: string;
+  client_type?: string;
+  wallet: string;          // always present
+  enabled?: boolean;       // may be omitted (treat missing as enabled)
+  verified?: boolean;
+  created_at?: string;
 }
 
 export async function getAccount() {
