@@ -2,11 +2,13 @@ import { Suspense } from "react";
 import { IconUser } from "@tabler/icons-react";
 
 import { getUser } from "@/lib/auth/get-user";
+import { getInvitationData } from "@/actions/invitation";
 import { serializeDecimals } from "@/lib/utils";
 import {
   ProfileBlock,
   ProfileBlockSkeleton,
 } from "@/components/blocks/profile-block";
+import { ReferralCard } from "@/components/blocks/referral-card";
 import {
   Empty,
   EmptyDescription,
@@ -70,5 +72,11 @@ async function ProfileContent() {
     );
   }
 
-  return <ProfileBlock user={serializeDecimals(user)} />;
+  const invitation = await getInvitationData();
+  return (
+    <div className="space-y-6">
+      <ProfileBlock user={serializeDecimals(user)} />
+      <ReferralCard {...invitation} />
+    </div>
+  );
 }

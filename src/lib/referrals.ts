@@ -1,0 +1,36 @@
+import "server-only";
+import prisma from "@/lib/prisma";
+
+export const REFERRAL_REWARD_ETB = 3;
+
+/** Attribute a newly registered Telegram user and reward the inviter once. */
+export async function attributeReferral(
+  invitedTelegramId: string,
+  inviterTelegramId: string | null | undefined,
+) {
+  if (!inviterTelegramId || invitedTelegramId === inviterTelegramId) return false;
+
+  return prisma.$transaction(async (tx) => {
+    const [invited, inviter] = await Promise.all([
+      tx.user.findUnique({ where: { telegramId: invitedTelegramId }, select: { id: true, referredById: true } }),
+      tx.user.findUnique({ where: { telegramId: inviterTelegramId }, select: { id: true } }),
+    ]);
+    if (!invited || !inviter || invited.referredById) return false;
+
+    const claimed = await tx.user.updateMany({
+      where: { id: invited.id, referredById: null },
+      data: { referredById: inviter.id },
+    });
+    if (claimed.count !== 1) return false;
+
+    await tx.user.update({
+      where: { id: inviter.id },
+      data: { balance: { increment: REFERRAL_REWARD_ETB } },
+    });
+    return true;
+  });
+}
+
+export function getReferralBotUsername() {
+  return (process.env.NEXT_PUBLIC_TELEGRAM_BOT_USERNAME || "shop").replace(/^@/, "");
+}

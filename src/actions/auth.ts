@@ -3,6 +3,7 @@
 import prisma from "@/lib/prisma"
 import { setSessionCookie } from "@/lib/auth/session"
 import { displayName, validateTelegramInitData } from "@/lib/auth/telegram"
+import { attributeReferral } from "@/lib/referrals"
 
 export type TelegramAuthResult =
   | {
@@ -20,7 +21,7 @@ export async function authenticateTelegram(
   const result = validateTelegramInitData(initData)
   if (!result.ok) return result
 
-  const { user } = result
+  const { user, startParam } = result
 
   // `first_name` is required by `telegramUserSchema`, so this is always a string.
   const name = displayName(user)
@@ -38,6 +39,8 @@ export async function authenticateTelegram(
     },
     select: { id: true, name: true, avatar: true, role: true },
   })
+
+  await attributeReferral(String(user.id), startParam)
 
   await setSessionCookie(saved.id)
 

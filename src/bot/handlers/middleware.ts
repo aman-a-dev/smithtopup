@@ -1,6 +1,7 @@
 import type { MiddlewareFn } from "grammy";
 import prisma from "@/lib/prisma";
 import type { BotContext } from "../context";
+import { attributeReferral } from "@/lib/referrals";
 
 /** Resolves (or creates) the DB user for ctx.from. Caches on ctx.state.user. */
 export const resolveBotUser: MiddlewareFn<BotContext> = async (ctx, next) => {
@@ -20,6 +21,12 @@ export const resolveBotUser: MiddlewareFn<BotContext> = async (ctx, next) => {
     update: { name, username, avatar },
     create: { telegramId, name, username, avatar },
   });
+
+  // Telegram bot deep links deliver their payload only on /start.
+  if (ctx.message?.text?.startsWith("/start")) {
+    const payload = ctx.message.text.match(/^\/start(?:@\w+)?(?:\s+(\S+))?/)?.[1] ?? "";
+    if (/^\d+$/.test(payload)) await attributeReferral(telegramId, payload);
+  }
 
   // Defensive: grammY normally initialises ctx.state = {}, but if the
   // runtime bundler dropped the field initialiser we get `undefined` here.

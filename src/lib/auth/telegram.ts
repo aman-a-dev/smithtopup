@@ -18,7 +18,7 @@ export const telegramUserSchema = z.object({
 export type TelegramUser = z.infer<typeof telegramUserSchema>;
 
 type ValidationResult =
-  | { ok: true; user: TelegramUser; authDate: number }
+  | { ok: true; user: TelegramUser; authDate: number; startParam: string | null }
   | { ok: false; error: string };
 
 export function validateTelegramInitData(initDataRaw: string): ValidationResult {
@@ -57,7 +57,12 @@ export function validateTelegramInitData(initDataRaw: string): ValidationResult 
   const parsed = telegramUserSchema.safeParse(JSON.parse(rawUser));
   if (!parsed.success) return { ok: false, error: "Invalid user payload" };
 
-  return { ok: true, user: parsed.data, authDate };
+  return {
+    ok: true,
+    user: parsed.data,
+    authDate,
+    startParam: params.get("start_param"),
+  };
 }
 
 /** Build the `name` field for your User model from Telegram names. */
