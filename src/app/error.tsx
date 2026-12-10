@@ -1,6 +1,5 @@
 "use client";
 
-import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import {
@@ -8,7 +7,7 @@ import {
 } from "@/components/ui/empty";
 import { IconRefresh } from "@tabler/icons-react";
 
-export default function AdminError({
+export default function Error({
   error,
   reset,
 }: {
@@ -17,16 +16,12 @@ export default function AdminError({
 }) {
   const router = useRouter();
 
-  useEffect(() => {
-    // Surface the real error in the browser console (open in a tab to see).
-    console.error("[admin error boundary]", error);
-  }, [error]);
 
   return (
     <div className="mx-4 mt-16">
       <Empty>
         <EmptyHeader>
-          <EmptyTitle>Something went wrong in the admin panel</EmptyTitle>
+          <EmptyTitle>Something went wrong</EmptyTitle>
           <EmptyDescription>
             {error.message || "An unexpected error occurred."}
           </EmptyDescription>
@@ -46,9 +41,9 @@ export default function AdminError({
             <Button
               variant="ghost"
               size="sm"
-              onClick={() => router.push("/admin")}
+              onClick={() => router.push("/")}
             >
-              Back to dashboard
+              Back to home
             </Button>
           </div>
         </EmptyContent>

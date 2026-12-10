@@ -6,6 +6,7 @@ import { navRow } from "../keyboards";
 import { resetFlow } from "../session";
 import { safeEditOrSend } from "../helpers/render";
 import { EMOJI } from "../emoji";
+import { humanStatus } from "../helpers/format";
 
 export async function showPayments(ctx: BotContext) {
   resetFlow(ctx);
@@ -43,10 +44,4 @@ export function registerPayments(bot: Bot<BotContext>) {
   bot.command("payments", showPayments);
 }
 
-function humanStatus(s: string) {
-  return s
-    .toLowerCase()
-    .split("_")
-    .map((w) => w[0].toUpperCase() + w.slice(1))
-    .join(" ");
-}
+

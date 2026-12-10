@@ -2,7 +2,7 @@ import "server-only";
 import { Bot, session } from "grammy";
 import type { BotContext, BotSessionData } from "./context";
 import { PrismaSessionStorage } from "./session";
-import { resolveBotUser } from "./handlers/_middleware";
+import { resolveBotUser } from "./handlers/middleware";
 import { registerCommands } from "./handlers/commands";
 import { registerNav } from "./handlers/nav";
 import { registerProducts } from "./handlers/products";

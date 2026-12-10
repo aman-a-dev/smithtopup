@@ -19,7 +19,7 @@ import {
   createAwaitingOrderBot,
   submitReceiptForOrderBot,
 } from "@/actions/bot";
-
+import { humanStatus } from "../helpers/format";
 // ─────────────────────────────────────────────
 // Entry
 // ─────────────────────────────────────────────
@@ -550,10 +550,3 @@ export function registerBuy(bot: Bot<BotContext>) {
   });
 }
 
-function humanStatus(status: string): string {
-  return status
-    .toLowerCase()
-    .split("_")
-    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-    .join(" ");
-}

@@ -27,11 +27,11 @@ model User {
   role       UserRole @default(USER)
 
   // ── Referral program (uses telegramId as the invite code) ──
-  //referredById String?
-  //referredBy   User?   @relation("Referrals", fields: [referredById], references: [id], onDelete: SetNull)
-  //referrals    User[]  @relation("Referrals")
+  referredById String?
+  referredBy   User?   @relation("Referrals", fields: [referredById], references: [id], onDelete: SetNull)
+  referrals    User[]  @relation("Referrals")
 
-  //balance      Decimal @db.Decimal(12, 2) @default(0) // referral reward 3 etb per referral  used only when referral user buy a product 
+  balance      Decimal @db.Decimal(12, 2) @default(0) // referral reward 3 etb per referral  used only when referral user buy a product 
 
   orders     Order[]
   favourites Favourite[]
@@ -467,6 +467,8 @@ model Payment {
   providerRaw   Json?
   failureReason String?
 
+  paymentProvider PaymentProvider @default(TELEBIRR)
+  
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -474,6 +476,12 @@ model Payment {
   @@map("payments")
 }
 
+
+enum PaymentProvider {
+  TELEBIRR 
+  EBIRR
+  KAAFIBIRR
+}
 /// Local status of a customer's ETB payment verification.
 enum PaymentStatus {
   PENDING
