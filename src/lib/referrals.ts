@@ -32,5 +32,5 @@ export async function attributeReferral(
 }
 
 export function getReferralBotUsername() {
-  return (process.env.NEXT_PUBLIC_TELEGRAM_BOT_USERNAME || "smithgametopup_bot").replace(/^@/, "");
+  return (process.env.NEXT_PUBLIC_TELEGRAM_BOT_USERNAME || "shop").replace(/^@/, "");
 }
