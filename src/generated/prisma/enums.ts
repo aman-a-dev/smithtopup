@@ -72,6 +72,15 @@ export const SubTransactionStatus = {
 export type SubTransactionStatus = (typeof SubTransactionStatus)[keyof typeof SubTransactionStatus]
 
 
+export const PaymentProvider = {
+  TELEBIRR: 'TELEBIRR',
+  EBIRR: 'EBIRR',
+  KAAFIBIRR: 'KAAFIBIRR'
+} as const
+
+export type PaymentProvider = (typeof PaymentProvider)[keyof typeof PaymentProvider]
+
+
 export const PaymentStatus = {
   PENDING: 'PENDING',
   VERIFYING: 'VERIFYING',

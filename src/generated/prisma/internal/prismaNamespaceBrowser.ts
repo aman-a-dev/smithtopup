@@ -91,6 +91,8 @@ export const UserScalarFieldEnum = {
   name: 'name',
   phone: 'phone',
   role: 'role',
+  referredById: 'referredById',
+  balance: 'balance',
   createdAt: 'createdAt',
   updatedAt: 'updatedAt'
 } as const
@@ -279,6 +281,7 @@ export const PaymentScalarFieldEnum = {
   verifiedAt: 'verifiedAt',
   providerRaw: 'providerRaw',
   failureReason: 'failureReason',
+  paymentProvider: 'paymentProvider',
   createdAt: 'createdAt',
   updatedAt: 'updatedAt'
 } as const

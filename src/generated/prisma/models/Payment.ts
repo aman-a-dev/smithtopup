@@ -45,6 +45,7 @@ export type PaymentMinAggregateOutputType = {
   status: $Enums.PaymentStatus | null
   verifiedAt: Date | null
   failureReason: string | null
+  paymentProvider: $Enums.PaymentProvider | null
   createdAt: Date | null
   updatedAt: Date | null
 }
@@ -58,6 +59,7 @@ export type PaymentMaxAggregateOutputType = {
   status: $Enums.PaymentStatus | null
   verifiedAt: Date | null
   failureReason: string | null
+  paymentProvider: $Enums.PaymentProvider | null
   createdAt: Date | null
   updatedAt: Date | null
 }
@@ -72,6 +74,7 @@ export type PaymentCountAggregateOutputType = {
   verifiedAt: number
   providerRaw: number
   failureReason: number
+  paymentProvider: number
   createdAt: number
   updatedAt: number
   _all: number
@@ -97,6 +100,7 @@ export type PaymentMinAggregateInputType = {
   status?: true
   verifiedAt?: true
   failureReason?: true
+  paymentProvider?: true
   createdAt?: true
   updatedAt?: true
 }
@@ -110,6 +114,7 @@ export type PaymentMaxAggregateInputType = {
   status?: true
   verifiedAt?: true
   failureReason?: true
+  paymentProvider?: true
   createdAt?: true
   updatedAt?: true
 }
@@ -124,6 +129,7 @@ export type PaymentCountAggregateInputType = {
   verifiedAt?: true
   providerRaw?: true
   failureReason?: true
+  paymentProvider?: true
   createdAt?: true
   updatedAt?: true
   _all?: true
@@ -225,6 +231,7 @@ export type PaymentGroupByOutputType = {
   verifiedAt: Date | null
   providerRaw: runtime.JsonValue | null
   failureReason: string | null
+  paymentProvider: $Enums.PaymentProvider
   createdAt: Date
   updatedAt: Date
   _count: PaymentCountAggregateOutputType | null
@@ -262,6 +269,7 @@ export type PaymentWhereInput = {
   verifiedAt?: Prisma.DateTimeNullableFilter<"Payment"> | Date | string | null
   providerRaw?: Prisma.JsonNullableFilter<"Payment">
   failureReason?: Prisma.StringNullableFilter<"Payment"> | string | null
+  paymentProvider?: Prisma.EnumPaymentProviderFilter<"Payment"> | $Enums.PaymentProvider
   createdAt?: Prisma.DateTimeFilter<"Payment"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"Payment"> | Date | string
   order?: Prisma.XOR<Prisma.OrderScalarRelationFilter, Prisma.OrderWhereInput>
@@ -277,6 +285,7 @@ export type PaymentOrderByWithRelationInput = {
   verifiedAt?: Prisma.SortOrderInput | Prisma.SortOrder
   providerRaw?: Prisma.SortOrderInput | Prisma.SortOrder
   failureReason?: Prisma.SortOrderInput | Prisma.SortOrder
+  paymentProvider?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
   order?: Prisma.OrderOrderByWithRelationInput
@@ -295,6 +304,7 @@ export type PaymentWhereUniqueInput = Prisma.AtLeast<{
   verifiedAt?: Prisma.DateTimeNullableFilter<"Payment"> | Date | string | null
   providerRaw?: Prisma.JsonNullableFilter<"Payment">
   failureReason?: Prisma.StringNullableFilter<"Payment"> | string | null
+  paymentProvider?: Prisma.EnumPaymentProviderFilter<"Payment"> | $Enums.PaymentProvider
   createdAt?: Prisma.DateTimeFilter<"Payment"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"Payment"> | Date | string
   order?: Prisma.XOR<Prisma.OrderScalarRelationFilter, Prisma.OrderWhereInput>
@@ -310,6 +320,7 @@ export type PaymentOrderByWithAggregationInput = {
   verifiedAt?: Prisma.SortOrderInput | Prisma.SortOrder
   providerRaw?: Prisma.SortOrderInput | Prisma.SortOrder
   failureReason?: Prisma.SortOrderInput | Prisma.SortOrder
+  paymentProvider?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
   _count?: Prisma.PaymentCountOrderByAggregateInput
@@ -332,6 +343,7 @@ export type PaymentScalarWhereWithAggregatesInput = {
   verifiedAt?: Prisma.DateTimeNullableWithAggregatesFilter<"Payment"> | Date | string | null
   providerRaw?: Prisma.JsonNullableWithAggregatesFilter<"Payment">
   failureReason?: Prisma.StringNullableWithAggregatesFilter<"Payment"> | string | null
+  paymentProvider?: Prisma.EnumPaymentProviderWithAggregatesFilter<"Payment"> | $Enums.PaymentProvider
   createdAt?: Prisma.DateTimeWithAggregatesFilter<"Payment"> | Date | string
   updatedAt?: Prisma.DateTimeWithAggregatesFilter<"Payment"> | Date | string
 }
@@ -345,6 +357,7 @@ export type PaymentCreateInput = {
   verifiedAt?: Date | string | null
   providerRaw?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   failureReason?: string | null
+  paymentProvider?: $Enums.PaymentProvider
   createdAt?: Date | string
   updatedAt?: Date | string
   order: Prisma.OrderCreateNestedOneWithoutPaymentInput
@@ -360,6 +373,7 @@ export type PaymentUncheckedCreateInput = {
   verifiedAt?: Date | string | null
   providerRaw?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   failureReason?: string | null
+  paymentProvider?: $Enums.PaymentProvider
   createdAt?: Date | string
   updatedAt?: Date | string
 }
@@ -373,6 +387,7 @@ export type PaymentUpdateInput = {
   verifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   providerRaw?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   failureReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  paymentProvider?: Prisma.EnumPaymentProviderFieldUpdateOperationsInput | $Enums.PaymentProvider
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   order?: Prisma.OrderUpdateOneRequiredWithoutPaymentNestedInput
@@ -388,6 +403,7 @@ export type PaymentUncheckedUpdateInput = {
   verifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   providerRaw?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   failureReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  paymentProvider?: Prisma.EnumPaymentProviderFieldUpdateOperationsInput | $Enums.PaymentProvider
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -402,6 +418,7 @@ export type PaymentCreateManyInput = {
   verifiedAt?: Date | string | null
   providerRaw?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   failureReason?: string | null
+  paymentProvider?: $Enums.PaymentProvider
   createdAt?: Date | string
   updatedAt?: Date | string
 }
@@ -415,6 +432,7 @@ export type PaymentUpdateManyMutationInput = {
   verifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   providerRaw?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   failureReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  paymentProvider?: Prisma.EnumPaymentProviderFieldUpdateOperationsInput | $Enums.PaymentProvider
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -429,6 +447,7 @@ export type PaymentUncheckedUpdateManyInput = {
   verifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   providerRaw?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   failureReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  paymentProvider?: Prisma.EnumPaymentProviderFieldUpdateOperationsInput | $Enums.PaymentProvider
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -448,6 +467,7 @@ export type PaymentCountOrderByAggregateInput = {
   verifiedAt?: Prisma.SortOrder
   providerRaw?: Prisma.SortOrder
   failureReason?: Prisma.SortOrder
+  paymentProvider?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
 }
@@ -466,6 +486,7 @@ export type PaymentMaxOrderByAggregateInput = {
   status?: Prisma.SortOrder
   verifiedAt?: Prisma.SortOrder
   failureReason?: Prisma.SortOrder
+  paymentProvider?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
 }
@@ -479,6 +500,7 @@ export type PaymentMinOrderByAggregateInput = {
   status?: Prisma.SortOrder
   verifiedAt?: Prisma.SortOrder
   failureReason?: Prisma.SortOrder
+  paymentProvider?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
 }
@@ -524,6 +546,10 @@ export type EnumPaymentStatusFieldUpdateOperationsInput = {
   set?: $Enums.PaymentStatus
 }
 
+export type EnumPaymentProviderFieldUpdateOperationsInput = {
+  set?: $Enums.PaymentProvider
+}
+
 export type PaymentCreateWithoutOrderInput = {
   id?: string
   amountEtb: runtime.Decimal | runtime.DecimalJsLike | number | string
@@ -533,6 +559,7 @@ export type PaymentCreateWithoutOrderInput = {
   verifiedAt?: Date | string | null
   providerRaw?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   failureReason?: string | null
+  paymentProvider?: $Enums.PaymentProvider
   createdAt?: Date | string
   updatedAt?: Date | string
 }
@@ -546,6 +573,7 @@ export type PaymentUncheckedCreateWithoutOrderInput = {
   verifiedAt?: Date | string | null
   providerRaw?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   failureReason?: string | null
+  paymentProvider?: $Enums.PaymentProvider
   createdAt?: Date | string
   updatedAt?: Date | string
 }
@@ -575,6 +603,7 @@ export type PaymentUpdateWithoutOrderInput = {
   verifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   providerRaw?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   failureReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  paymentProvider?: Prisma.EnumPaymentProviderFieldUpdateOperationsInput | $Enums.PaymentProvider
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -588,6 +617,7 @@ export type PaymentUncheckedUpdateWithoutOrderInput = {
   verifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   providerRaw?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   failureReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  paymentProvider?: Prisma.EnumPaymentProviderFieldUpdateOperationsInput | $Enums.PaymentProvider
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -604,6 +634,7 @@ export type PaymentSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs 
   verifiedAt?: boolean
   providerRaw?: boolean
   failureReason?: boolean
+  paymentProvider?: boolean
   createdAt?: boolean
   updatedAt?: boolean
   order?: boolean | Prisma.OrderDefaultArgs<ExtArgs>
@@ -619,6 +650,7 @@ export type PaymentSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Exten
   verifiedAt?: boolean
   providerRaw?: boolean
   failureReason?: boolean
+  paymentProvider?: boolean
   createdAt?: boolean
   updatedAt?: boolean
   order?: boolean | Prisma.OrderDefaultArgs<ExtArgs>
@@ -634,6 +666,7 @@ export type PaymentSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Exten
   verifiedAt?: boolean
   providerRaw?: boolean
   failureReason?: boolean
+  paymentProvider?: boolean
   createdAt?: boolean
   updatedAt?: boolean
   order?: boolean | Prisma.OrderDefaultArgs<ExtArgs>
@@ -649,11 +682,12 @@ export type PaymentSelectScalar = {
   verifiedAt?: boolean
   providerRaw?: boolean
   failureReason?: boolean
+  paymentProvider?: boolean
   createdAt?: boolean
   updatedAt?: boolean
 }
 
-export type PaymentOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "orderId" | "amountEtb" | "receiptReference" | "verificationAttempts" | "status" | "verifiedAt" | "providerRaw" | "failureReason" | "createdAt" | "updatedAt", ExtArgs["result"]["payment"]>
+export type PaymentOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "orderId" | "amountEtb" | "receiptReference" | "verificationAttempts" | "status" | "verifiedAt" | "providerRaw" | "failureReason" | "paymentProvider" | "createdAt" | "updatedAt", ExtArgs["result"]["payment"]>
 export type PaymentInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   order?: boolean | Prisma.OrderDefaultArgs<ExtArgs>
 }
@@ -679,6 +713,7 @@ export type $PaymentPayload<ExtArgs extends runtime.Types.Extensions.InternalArg
     verifiedAt: Date | null
     providerRaw: runtime.JsonValue | null
     failureReason: string | null
+    paymentProvider: $Enums.PaymentProvider
     createdAt: Date
     updatedAt: Date
   }, ExtArgs["result"]["payment"]>
@@ -1114,6 +1149,7 @@ export interface PaymentFieldRefs {
   readonly verifiedAt: Prisma.FieldRef<"Payment", 'DateTime'>
   readonly providerRaw: Prisma.FieldRef<"Payment", 'Json'>
   readonly failureReason: Prisma.FieldRef<"Payment", 'String'>
+  readonly paymentProvider: Prisma.FieldRef<"Payment", 'PaymentProvider'>
   readonly createdAt: Prisma.FieldRef<"Payment", 'DateTime'>
   readonly updatedAt: Prisma.FieldRef<"Payment", 'DateTime'>
 }
