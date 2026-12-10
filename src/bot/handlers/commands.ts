@@ -1,4 +1,4 @@
-import type { Bot } from "grammy";
+import { InlineKeyboard, type Bot } from "grammy";
 import prisma from "@/lib/prisma";
 import { SUPPORTLINK, CHANNELLINK, GROUPLINK } from "@/lib/constants";
 import type { BotContext } from "../context";
@@ -7,6 +7,18 @@ import { resetFlow } from "../session";
 import { sendAssetPhoto } from "../assets";
 import { safeEditOrSend } from "../helpers/render";
 import { EMOJI } from "../emoji";
+import { getReferralBotUsername, REFERRAL_REWARD_ETB } from "@/lib/referrals";
+
+function escapeHtml(value: string) {
+  const replacements: Record<string, string> = {
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;",
+  };
+  return value.replace(/[&<>"']/g, (character) => replacements[character]);
+}
 
 const WELCOME_HTML = [
   `${EMOJI.crown} <b>Welcome to Smith Top Up</b> ${EMOJI.logo}`,
@@ -94,11 +106,25 @@ async function showProfile(ctx: BotContext) {
     return;
   }
 
-  const [orderCount, favCount, paymentCount] = await Promise.all([
+  const [orderCount, favCount, paymentCount, referrals, referralCount] = await Promise.all([
     prisma.order.count({ where: { userId: user.id } }),
     prisma.favourite.count({ where: { userId: user.id } }),
     prisma.payment.count({ where: { order: { userId: user.id } } }),
+    prisma.user.findMany({
+      where: { referredById: user.id },
+      orderBy: { createdAt: "desc" },
+      take: 15,
+      select: { name: true, username: true, createdAt: true },
+    }),
+    prisma.user.count({ where: { referredById: user.id } }),
   ]);
+
+  const referralLink = `https://t.me/${getReferralBotUsername()}?startapp=${encodeURIComponent(user.telegramId)}`;
+  const shareUrl = `https://t.me/share/url?url=${encodeURIComponent(referralLink)}&text=${encodeURIComponent("Join me on Smith Top Up!")}`;
+  const referralLines = referrals.map((referral) => {
+    const name = referral.name || (referral.username ? `@${referral.username}` : "Telegram user");
+    return `• ${escapeHtml(name)} — ${referral.createdAt.toLocaleDateString()}`;
+  });
 
   await safeEditOrSend(
     ctx,
@@ -106,18 +132,31 @@ async function showProfile(ctx: BotContext) {
       `${EMOJI.profile} <b>Your Profile</b>`,
       "",
       `${EMOJI.tag} <b>Telegram ID:</b> <code>${user.telegramId}</code>`,
-      user.username ? `${EMOJI.link} <b>@${user.username}</b>` : null,
-      user.name ? `${EMOJI.write} <b>Name:</b> ${user.name}` : null,
+      user.username ? `${EMOJI.link} <b>@${escapeHtml(user.username)}</b>` : null,
+      user.name ? `${EMOJI.write} <b>Name:</b> ${escapeHtml(user.name)}` : null,
       "",
       `${EMOJI.box} <b>Orders:</b> ${orderCount}`,
       `${EMOJI.star} <b>Favourites:</b> ${favCount}`,
       `${EMOJI.money} <b>Payments:</b> ${paymentCount}`,
+      `${EMOJI.wallet} <b>Referral balance:</b> ${Number(user.balance).toFixed(2)} ETB`,
+      `${EMOJI.people} <b>Successful referrals:</b> ${referralCount}`,
+      `${EMOJI.gift} <b>Reward:</b> ${REFERRAL_REWARD_ETB} ETB per successful invite`,
+      "",
+      `${EMOJI.link} <b>Your referral link:</b>\n<code>${escapeHtml(referralLink)}</code>`,
+      "",
+      `<b>Recent referrals${referralCount > referrals.length ? ` (latest ${referrals.length} of ${referralCount})` : ""}:</b>`,
+      ...(referralLines.length ? referralLines : ["No referrals yet. Share your link to invite friends."]),
       "",
       `${EMOJI.calendarAlt} <b>Joined:</b> ${user.createdAt.toLocaleDateString()}`,
     ]
       .filter(Boolean)
       .join("\n"),
-    navRow(),
+    new InlineKeyboard()
+      .url("Share referral link", shareUrl)
+      .row()
+      .text("Back", "nav:back")
+      .text("Cancel", "nav:cancel")
+      .text("Home", "nav:home"),
   );
 }
 
