@@ -27,6 +27,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { IconRefresh } from "@tabler/icons-react";
+import { CopyValue } from "@/components/admin/copy-value";
 import type {
   AccountInfo,
   BigCategory,
@@ -230,16 +231,16 @@ export default function Shop2TopupPage() {
               </div>
             </div>
             <div>
-              <span className="text-muted-foreground">Username</span>
-              <div className="font-medium">{account.data.username}</div>
+              <span className="text-muted-foreground">Email</span>
+              <div className="font-medium">{account.data.email ?? account.data.username ?? "—"}</div>
             </div>
             <div>
               <span className="text-muted-foreground">Status</span>
               <div>
                 <Badge
-                  variant={account.data.enabled ? "default" : "destructive"}
+                  variant={account.data.enabled === false ? "destructive" : "default"}
                 >
-                  {account.data.enabled ? "Enabled" : "Disabled"}
+                  {account.data.enabled === false ? "Disabled" : "Enabled"}
                 </Badge>
               </div>
             </div>
@@ -277,7 +278,7 @@ export default function Shop2TopupPage() {
                     setSelectedCatId(null);
                   }}
                 >
-                  {bc.name} #{bc.id}
+                  {bc.name} #{bc.id}<CopyValue value={bc.id} label="Copy big category ID" />
                 </Button>
               ))}
             </div>
@@ -316,7 +317,7 @@ export default function Shop2TopupPage() {
                   variant={selectedCatId === c.id ? "default" : "outline"}
                   onClick={() => setSelectedCatId(c.id)}
                 >
-                  {c.name} #{c.id}
+                  {c.name} #{c.id}<CopyValue value={c.id} label="Copy category ID" />
                 </Button>
               ))}
             </div>
@@ -362,7 +363,7 @@ export default function Shop2TopupPage() {
                 {subCatList.map((s) => (
                   <TableRow key={s.item_id}>
                     <TableCell className="font-mono text-xs">
-                      {s.item_id}
+                      <span className="inline-flex items-center gap-1">{s.item_id}<CopyValue value={s.item_id} label="Copy item ID" /></span>
                     </TableCell>
                     <TableCell className="max-w-48 truncate">
                       {s.name}
@@ -417,7 +418,7 @@ export default function Shop2TopupPage() {
                 {orderList.map((o) => (
                   <TableRow key={o.order_id}>
                     <TableCell className="font-mono text-[10px]">
-                      {o.order_id.slice(0, 8)}…
+                      <span className="inline-flex items-center gap-1">{o.order_id.slice(0, 8)}…<CopyValue value={o.order_id} label="Copy provider order ID" /></span>
                     </TableCell>
                     <TableCell>
                       <Badge
@@ -442,7 +443,7 @@ export default function Shop2TopupPage() {
                       {fmtUsd(o.charged_amount)}
                     </TableCell>
                     <TableCell className="text-xs">
-                      {o.player_name ?? o.player_id}
+                      <span className="inline-flex items-center gap-1">{o.player_name ?? o.player_id ?? "—"}{o.player_id ? <CopyValue value={o.player_id} label="Copy player ID" /> : null}</span>
                     </TableCell>
                     <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
                       {new Date(o.created_at).toLocaleString()}

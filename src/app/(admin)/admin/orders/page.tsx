@@ -8,6 +8,7 @@ import {
   type AdminOrderItem,
 } from "@/actions/admin";
 import { OrderDetailsDialog } from "@/components/admin/order-details-dialog";
+import { CopyValue } from "@/components/admin/copy-value";
 import { RelationDialog } from "@/components/admin/relation-dialog";
 import { DeleteButton } from "@/components/admin/delete-button";
 import { OrderStatusBadge, PaymentStatusBadge } from "@/components/ui/badge";
@@ -170,9 +171,9 @@ export default function AdminOrdersPage() {
               <TableBody>
                 {orders.map((order) => (
                   <TableRow key={order.id}>
-                    <TableCell className="font-mono text-[10px] text-muted-foreground">{order.id.slice(-8)}</TableCell>
+                    <TableCell className="font-mono text-[10px] text-muted-foreground"><span className="inline-flex items-center gap-1">{order.id.slice(-8)}<CopyValue value={order.id} label="Copy order ID" /></span></TableCell>
                     <TableCell className="font-mono text-xs font-medium">{order.reference}</TableCell>
-                    <TableCell className="font-mono text-[10px] text-muted-foreground">{order.userId.slice(-8)}</TableCell>
+                    <TableCell className="font-mono text-[10px] text-muted-foreground"><span className="inline-flex items-center gap-1">{order.userId.slice(-8)}<CopyValue value={order.userId} label="Copy user ID" /></span></TableCell>
                     <TableCell><OrderStatusBadge status={order.status} /></TableCell>
                     <TableCell className="text-right font-medium tabular-nums">{formatPrice(order.totalAmountEtb)}</TableCell>
                     <TableCell className="whitespace-nowrap text-xs text-muted-foreground">{new Date(order.createdAt).toLocaleString()}</TableCell>

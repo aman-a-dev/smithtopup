@@ -10,6 +10,7 @@ import {
   type PaymentStatusCounts,
 } from "@/actions/admin";
 import { PaymentDetailsDialog } from "@/components/admin/payment-details-dialog";
+import { CopyValue } from "@/components/admin/copy-value";
 import { RelationDialog } from "@/components/admin/relation-dialog";
 import { DeleteButton } from "@/components/admin/delete-button";
 import { OrderStatusBadge, PaymentStatusBadge } from "@/components/ui/badge";
@@ -195,9 +196,9 @@ export default function AdminPaymentsPage() {
               <TableBody>
                 {payments.map((p) => (
                   <TableRow key={p.id}>
-                    <TableCell className="font-mono text-[10px] text-muted-foreground">{p.id.slice(-8)}</TableCell>
+                    <TableCell className="font-mono text-[10px] text-muted-foreground"><span className="inline-flex items-center gap-1">{p.id.slice(-8)}<CopyValue value={p.id} label="Copy payment ID" /></span></TableCell>
                     <TableCell className="font-mono text-xs font-medium">{p.receiptReference}</TableCell>
-                    <TableCell className="font-mono text-[10px] text-muted-foreground">{p.order.id.slice(-8)}</TableCell>
+                    <TableCell className="font-mono text-[10px] text-muted-foreground"><span className="inline-flex items-center gap-1">{p.order.id.slice(-8)}<CopyValue value={p.order.id} label="Copy order ID" /></span></TableCell>
                     <TableCell className="text-right font-medium tabular-nums">{formatPrice(p.amountEtb)}</TableCell>
                     <TableCell><PaymentStatusBadge status={p.status} /></TableCell>
                     <TableCell className="text-right tabular-nums">{p.verificationAttempts}</TableCell>

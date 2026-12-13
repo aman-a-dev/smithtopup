@@ -4,11 +4,13 @@ import { useCallback, useEffect, useState } from "react";
 import {
   getAllUsers,
   getUserDetails,
+  getUserReferrals,
   deleteUser,
   type AdminUserDetails,
 } from "@/actions/admin";
 import { UserDetailsDialog } from "@/components/admin/user-details-dialog";
 import { RelationDialog } from "@/components/admin/relation-dialog";
+import { CopyValue } from "@/components/admin/copy-value";
 import { DeleteButton } from "@/components/admin/delete-button";
 import { Badge } from "@/components/ui/badge";
 import { BooleanBadge, OrderStatusBadge, PaymentStatusBadge } from "@/components/ui/badge";
@@ -25,7 +27,7 @@ import {
   Avatar, AvatarFallback, AvatarImage,
 } from "@/components/ui/avatar";
 import {
-  IconRefresh, IconSearch, IconEye, IconShoppingCart, IconHeart, IconCreditCard,
+  IconRefresh, IconSearch, IconEye, IconShoppingCart, IconHeart, IconCreditCard, IconUsers,
 } from "@tabler/icons-react";
 import type { UserRole } from "@/generated/prisma/enums";
 import { formatPrice } from "@/lib/utils";
@@ -40,6 +42,7 @@ type AdminUser = {
   role: UserRole;
   createdAt: string;
   updatedAt: string;
+  balance: string;
   _count: { orders: number; favourites: number };
 };
 
@@ -76,6 +79,10 @@ export default function AdminUsersPage() {
   const [relationData, setRelationData] = useState<AdminUserDetails | null>(null);
   const [relationLoading, setRelationLoading] = useState(false);
   const [relationError, setRelationError] = useState<string | null>(null);
+  const [referralUser, setReferralUser] = useState<AdminUser | null>(null);
+  const [referrals, setReferrals] = useState<Awaited<ReturnType<typeof getUserReferrals>> | null>(null);
+  const [referralsLoading, setReferralsLoading] = useState(false);
+  const [referralsError, setReferralsError] = useState<string | null>(null);
 
   const load = useCallback(async (query: string) => {
     setLoading(true); setError(null);
@@ -95,6 +102,16 @@ export default function AdminUsersPage() {
     catch (err) { setRelationError(err instanceof Error ? err.message : "Failed to load."); }
     finally { setRelationLoading(false); }
   }, []);
+
+  const openReferrals = async (user: AdminUser) => {
+    setReferralUser(user);
+    setReferrals(null);
+    setReferralsLoading(true);
+    setReferralsError(null);
+    try { setReferrals(await getUserReferrals(user.id)); }
+    catch (err) { setReferralsError(err instanceof Error ? err.message : "Failed to load referrals."); }
+    finally { setReferralsLoading(false); }
+  };
 
   const openRelation = (user: AdminUser, tab: typeof relationTab) => {
     setRelationUser(user); setRelationTab(tab); setRelationData(null);
@@ -163,6 +180,7 @@ export default function AdminUsersPage() {
                 <TableHead>avatar</TableHead>
                 <TableHead>name</TableHead>
                 <TableHead>telegramId</TableHead>
+                <TableHead className="text-right">referral balance (ETB)</TableHead>
                 <TableHead>username</TableHead>
                 <TableHead>phone</TableHead>
                 <TableHead>role</TableHead>
@@ -177,7 +195,10 @@ export default function AdminUsersPage() {
                 <TableRow key={user.id}>
                   <TableCell><UserAvatar user={user} /></TableCell>
                   <TableCell className="max-w-32 truncate font-medium">{user.name ?? "—"}</TableCell>
-                  <TableCell className="font-mono text-xs">{user.telegramId}</TableCell>
+                  <TableCell className="font-mono text-xs">
+                    <span className="inline-flex items-center gap-1">{user.telegramId}<CopyValue value={user.telegramId} label="Copy Telegram ID" /></span>
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">{formatPrice(user.balance)}</TableCell>
                   <TableCell className="text-xs">{user.username ? `@${user.username}` : "—"}</TableCell>
                   <TableCell className="text-xs">{user.phone ?? "—"}</TableCell>
                   <TableCell><Badge variant={user.role === "ADMIN" ? "default" : "secondary"}>{user.role}</Badge></TableCell>
@@ -194,10 +215,14 @@ export default function AdminUsersPage() {
                       <Button variant="ghost" size="icon-sm" onClick={() => openRelation(user, "payments")} aria-label="View payments">
                         <IconCreditCard className="size-4" />
                       </Button>
+                      <Button variant="ghost" size="icon-sm" onClick={() => void openReferrals(user)} aria-label="View referrals" title="View referrals">
+                        <IconUsers className="size-4" />
+                      </Button>
                     </div>
                   </TableCell>
                   <TableCell className="text-right">
                     <div className="flex items-center justify-end gap-1">
+                      <CopyValue value={user.id} label="Copy user ID" />
                       <Button variant="ghost" size="icon-sm"
                         onClick={() => { setDetailsUserId(user.id); setDetailsName(user.name ?? user.username ?? user.telegramId); setDetailsOpen(true); }}
                         aria-label={`View ${user.name ?? user.telegramId}`}>
@@ -277,6 +302,24 @@ export default function AdminUsersPage() {
         ]}
         rows={relationData?.payments ?? null}
         emptyMessage="No payments."
+      />
+
+      <RelationDialog<NonNullable<typeof referrals>[number]>
+        open={!!referralUser}
+        onOpenChange={(next) => { if (!next) { setReferralUser(null); setReferrals(null); } }}
+        title={`Referrals · ${referralUser?.name ?? referralUser?.telegramId ?? ""}`}
+        description={`All users referred by this account · balance ${formatPrice(referralUser?.balance ?? 0)} ETB`}
+        loading={referralsLoading}
+        error={referralsError}
+        onRetry={() => referralUser && void openReferrals(referralUser)}
+        columns={[
+          { key: "id", header: "User ID", render: (r) => <span className="inline-flex items-center gap-1 font-mono text-xs">{r.id}<CopyValue value={r.id} label="Copy referred user ID" /></span> },
+          { key: "name", header: "Name", render: (r) => r.name ?? (r.username ? `@${r.username}` : "Telegram user") },
+          { key: "telegram", header: "Telegram ID", render: (r) => <span className="inline-flex items-center gap-1 font-mono text-xs">{r.telegramId}<CopyValue value={r.telegramId} label="Copy Telegram ID" /></span> },
+          { key: "joined", header: "Joined", render: (r) => new Date(r.createdAt).toLocaleDateString() },
+        ]}
+        rows={referrals}
+        emptyMessage="This user has not referred anyone."
       />
     </div>
   );

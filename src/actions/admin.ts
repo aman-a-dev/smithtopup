@@ -292,6 +292,27 @@ export async function getAllUsers(search?: string, limit: number = 50) {
   return serializeDecimals(users);
 }
 
+/** All accounts invited by a user; available to admins only. */
+export async function getUserReferrals(userId: string) {
+  await requireAdminSession();
+  const referrals = await prisma.user.findMany({
+    where: { referredById: userId },
+    orderBy: { createdAt: "desc" },
+    select: {
+      id: true,
+      avatar: true,
+      telegramId: true,
+      username: true,
+      name: true,
+      createdAt: true,
+    },
+  });
+  return referrals.map((referral) => ({
+    ...referral,
+    createdAt: referral.createdAt.toISOString(),
+  }));
+}
+
 // ─────────────────────────────────────────────
 // Catalog — Categories (Level 2)
 // ─────────────────────────────────────────────
@@ -1651,9 +1672,10 @@ function extractArray<T>(res: unknown, key: string): T[] {
   const direct = raw[key];
   if (Array.isArray(direct)) return direct as T[];
 
-  const data = raw.data as Record<string, unknown> | undefined;
-  if (data) {
-    const nested = data[key];
+  const data = raw.data;
+  if (Array.isArray(data)) return data as T[];
+  if (data && typeof data === "object") {
+    const nested = (data as Record<string, unknown>)[key];
     if (Array.isArray(nested)) return nested as T[];
   }
 

@@ -8,6 +8,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import type { AdminOrder, AdminOrderItem } from "@/actions/admin";
+import { CopyValue } from "@/components/admin/copy-value";
 import {
   formatOrderStatus,
   formatPaymentStatus,
@@ -115,8 +116,8 @@ function OrderItemBlock({ item }: { item: AdminOrderItem }) {
             {item.playerId ? (
               <>
                 <span className="text-muted-foreground">Player ID</span>
-                <span className="truncate text-right font-mono">
-                  {item.playerId}
+                <span className="inline-flex items-center justify-end gap-1 truncate text-right font-mono">
+                  {item.playerId}<CopyValue value={item.playerId} label="Copy player ID" />
                 </span>
               </>
             ) : null}
