@@ -14,11 +14,11 @@ export const PAYMENT_GUIDE_HTML = `
 </ol>
 <p><strong>Receipt link formats</strong></p>
 <ul>
-  <li>Telebirr: <a href="https://transactioninfo.ethiotelecom.et/receipt/" target="_blank" rel="noopener noreferrer">transactioninfo.ethiotelecom.et/receipt/&lt;receipt text&gt;</a></li>
-  <li>COOPay Ebirr: <a href="https://receipt.ebirr.com/coopay/" target="_blank" rel="noopener noreferrer">receipt.ebirr.com/coopay/&lt;receipt text&gt;</a></li>
-  <li>Kaafi Ebirr: <a href="https://receipt.ebirr.com/kaafimf/" target="_blank" rel="noopener noreferrer">receipt.ebirr.com/kaafimf/&lt;receipt url&gt;</a></li>
+  <li>Telebirr: <i>transactioninfo.ethiotelecom.et/receipt/&lt;receipt-text&gt;</i></li>
+  <li>COOPay Ebirr: <i>receipt.ebirr.com/coopay/&lt;receipt-text&gt;</i></li>
+  <li>Kaafi Ebirr: <i>receipt.ebirr.com/kaafimf/&lt;receipt-text&gt;</i></li>
 </ul>
-<p>More information: <a href="https://links.et/agents.md" target="_blank" rel="noopener noreferrer">links.et agent guide</a>, <a href="https://links.et/docs/verify" target="_blank" rel="noopener noreferrer">verification docs</a>, and <a href="https://links.et/docs/providers" target="_blank" rel="noopener noreferrer">provider docs</a>.</p>
+
 `;
 
 export const PAYMENT_GUIDE_TEXT = [
@@ -27,10 +27,9 @@ export const PAYMENT_GUIDE_TEXT = [
   `Receiver name: ${PAYMENTNAME.join(" or ")}`,
   `Methods: Telebirr, COOPay Ebirr, and Kaafi Ebirr.`,
   `After payment, paste the payment message or receipt URL.`,
-  `Telebirr: https://transactioninfo.ethiotelecom.et/receipt/<receipt text>`,
-  `COOPay Ebirr: https://receipt.ebirr.com/coopay/<receipt text>`,
-  `Kaafi Ebirr: https://receipt.ebirr.com/kaafimf/<receipt url>`,
-  `Docs: https://links.et/agents.md · https://links.et/docs/verify · https://links.et/docs/providers`,
+  `Telebirr: https://transactioninfo.ethiotelecom.et/receipt/<receipt-text>`,
+  `COOPay Ebirr: https://receipt.ebirr.com/coopay/<receipt-text>`,
+  `Kaafi Ebirr: https://receipt.ebirr.com/kaafimf/<receipt-text>`,
 ].join("\n");
 
 export const SUPPORTLINK = "https://t.me/Smithdshop1"
