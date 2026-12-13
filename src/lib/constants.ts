@@ -14,9 +14,9 @@ export const PAYMENT_GUIDE_HTML = `
 </ol>
 <p><strong>Receipt link formats</strong></p>
 <ul>
-  <li>Telebirr: <i>transactioninfo.ethiotelecom.et/receipt/&lt;receipt-text&gt;</i></li>
-  <li>COOPay Ebirr: <i>receipt.ebirr.com/coopay/&lt;receipt-text&gt;</i></li>
-  <li>Kaafi Ebirr: <i>receipt.ebirr.com/kaafimf/&lt;receipt-text&gt;</i></li>
+  <li>Telebirr: <i>https://transactioninfo.ethiotelecom.et/receipt/&lt;receipt-text&gt;</i></li>
+  <li>COOPay Ebirr: <i>https://receipt.ebirr.com/coopay/&lt;receipt-text&gt;</i></li>
+  <li>Kaafi Ebirr: <i>https://receipt.ebirr.com/kaafimf/&lt;receipt-text&gt;</i></li>
 </ul>
 
 `;
