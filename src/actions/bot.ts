@@ -11,6 +11,7 @@ import {
   type VerifySuccess,
   type VerificationStatusResponse,
 } from "@/lib/payment";
+import { extractReceiptUrlFromInput, matchesAllowedReceiverName } from "@/lib/receipt-url";
 import {
   extractReceiptDate,
   checkReceiptNotBefore,
@@ -439,12 +440,11 @@ export async function submitReceiptForOrderBot(
   }
 
   // ── Extract the receipt ──
-  const extracted = extractReceiptFromAnyInput(parsed.data.receiptInput);
+  const extracted = extractReceiptUrlFromInput(parsed.data.receiptInput);
   if (!extracted) {
     return {
       ok: false,
-      error:
-        "Couldn't find a Telebirr receipt. Paste the full SMS, the receipt link, or the transaction number.",
+      error: "Couldn't find a supported payment receipt URL. Paste the receipt URL, or a message containing its URL.",
     };
   }
 
@@ -468,14 +468,12 @@ export async function submitReceiptForOrderBot(
   let verifyResult: Awaited<ReturnType<typeof verifyReceipt>>;
   try {
     verifyResult = await verifyReceipt({
-      ...(extracted.url
-        ? { url: extracted.url }
-        : { reference: extracted.reference }),
+      url: extracted.url,
       waitMs: 20_000,
       idempotencyKey,
       expect: {
         receiverAccount: PAYMENTNUMBER,
-        receiverName: PAYMENTNAME,
+        receiverName: PAYMENTNAME[0],
         amount: totalNum,
       },
     });
@@ -532,12 +530,15 @@ export async function submitReceiptForOrderBot(
   }
 
   const receiver = success.receiverCheck;
-  if (!receiver || receiver.match !== true) {
+  const receiverNameAccepted =
+    receiver?.name === "match" ||
+    matchesAllowedReceiverName(receiver?.receiver?.name, PAYMENTNAME);
+  if (!receiver || receiver.account !== "match" || !receiverNameAccepted) {
     return {
       ok: false,
       error:
         `This receipt was not paid to the correct account. ` +
-        `Please pay to ${PAYMENTNUMBER} (${PAYMENTNAME}) and try again.`,
+        `Please pay to ${PAYMENTNUMBER} (${PAYMENTNAME.join(" or ")}) and try again.`,
     };
   }
 
@@ -773,36 +774,6 @@ async function collectVouchers(
 // ─────────────────────────────────────────────
 // Helpers
 // ─────────────────────────────────────────────
-
-const TELEBIRR_HOST = "transactioninfo.ethiotelecom.et";
-
-/**
- * Accepts SMS text, a URL, or a bare reference — same as user.ts.
- */
-function extractReceiptFromAnyInput(
-  raw: string,
-): { reference: string; url?: string } | null {
-  const trimmed = raw.trim();
-  if (!trimmed) return null;
-
-  const hostIdx = trimmed.toLowerCase().indexOf(TELEBIRR_HOST);
-  if (hostIdx !== -1) {
-    const afterHost = trimmed.slice(hostIdx + TELEBIRR_HOST.length);
-    const m = afterHost.match(/\/receipt\/([A-Za-z0-9]+)/i);
-    if (!m) return null;
-    const reference = m[1].toUpperCase();
-    return {
-      reference,
-      url: `https://${TELEBIRR_HOST}/receipt/${reference}`,
-    };
-  }
-
-  if (/^[A-Za-z0-9]{6,32}$/.test(trimmed)) {
-    return { reference: trimmed.toUpperCase() };
-  }
-
-  return null;
-}
 
 async function pollVerification(
   requestId: string,

@@ -7,9 +7,7 @@ import {
   IconAlertTriangle,
   IconCircleCheck,
   IconCopy,
-  IconHash,
   IconLink,
-  IconMessage,
   IconReceipt,
   IconShieldCheck,
   IconTicket,
@@ -17,10 +15,8 @@ import {
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { Separator } from "@/components/ui/separator";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "@/components/ui/toast";
 import {
   createPendingOrder,
@@ -28,6 +24,7 @@ import {
   type DeliveredVoucher,
 } from "@/actions/user";
 import { PAYMENTNAME, PAYMENTNUMBER } from "@/lib/constants";
+import { extractReceiptUrlFromInput, receiptProviderLabel } from "@/lib/receipt-url";
 import { formatPrice, type Serialized } from "@/lib/utils";
 import type { ProductModel } from "@/generated/prisma/models";
 import type { VerifiedPlayer } from "./verification-form";
@@ -50,8 +47,6 @@ interface CheckoutProps {
     vouchers?: DeliveredVoucher[];
   }) => void;
 }
-
-type Mode = "message" | "url" | "text";
 
 export function Checkout({ product, verified, onSuccess }: CheckoutProps) {
   const isVoucher = product.productType === "VOUCHER";
@@ -100,17 +95,13 @@ export function Checkout({ product, verified, onSuccess }: CheckoutProps) {
   }
 
   // ── Receipt input ──
-  const [mode, setMode] = useState<Mode>("message");
-  const [messageInput, setMessageInput] = useState("");
-  const [urlInput, setUrlInput] = useState("");
-  const [textInput, setTextInput] = useState("");
+  const [receiptInput, setReceiptInput] = useState("");
 
   const [error, setError] = useState<string | null>(null);
   const [errorCode, setErrorCode] = useState<string | undefined>(undefined);
   const [isPending, startTransition] = useTransition();
 
-  const receiptInput =
-    mode === "message" ? messageInput : mode === "url" ? urlInput : textInput;
+  const detectedReceipt = extractReceiptUrlFromInput(receiptInput);
 
   const total = pendingOrder ? Number(pendingOrder.totalAmountEtb) : 0;
 
@@ -134,7 +125,7 @@ export function Checkout({ product, verified, onSuccess }: CheckoutProps) {
     }
     if (!receiptInput.trim()) {
       setError(
-        "Please paste your Telebirr message, receipt URL, or transaction number.",
+        "Paste a receipt URL or a message containing the receipt URL.",
       );
       return;
     }
@@ -280,7 +271,7 @@ export function Checkout({ product, verified, onSuccess }: CheckoutProps) {
             <IconCopy className="size-4" />
           </Button>
         </div>
-        <p className="text-xs text-muted-foreground">{PAYMENTNAME}</p>
+        <p className="text-xs text-muted-foreground">{PAYMENTNAME.join(" or ")}</p>
       </div>
 
       <div className="overflow-hidden rounded-lg border bg-muted">
@@ -296,66 +287,38 @@ export function Checkout({ product, verified, onSuccess }: CheckoutProps) {
 
       <Separator />
 
-      {/* ── Receipt input: 3 tabs ── */}
+      {/* ── Receipt URL or message input ── */}
       <div className="space-y-2">
         <label className="text-xs font-medium text-muted-foreground">
-          Submit your payment
+          Receipt URL or payment message
         </label>
-
-        <Tabs value={mode} onValueChange={(v) => setMode(v as Mode)}>
-          <TabsList className="grid w-full grid-cols-3">
-            <TabsTrigger value="message" className="gap-1.5">
-              <IconMessage className="size-3.5" />
-              Message
-            </TabsTrigger>
-            <TabsTrigger value="url" className="gap-1.5">
-              <IconLink className="size-3.5" />
-              URL
-            </TabsTrigger>
-            <TabsTrigger value="text" className="gap-1.5">
-              <IconHash className="size-3.5" />
-              Text
-            </TabsTrigger>
-          </TabsList>
-
-          <TabsContent value="message" className="mt-3">
-            <textarea
-              value={messageInput}
-              onChange={(e) => setMessageInput(e.target.value)}
-              disabled={isPending}
-              rows={5}
-              placeholder="Dear Amanuel, You have transferred ETB 600.00 to … Your transaction number is DL342PWLIQ. … click this link: https://transactioninfo.ethiotelecom.et/receipt/DL342PWLIQ."
-              className="flex min-h-24 w-full resize-y rounded-lg border border-input bg-background px-3 py-2 text-sm shadow-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
-            />
-            <p className="mt-1.5 text-[11px] text-muted-foreground">
-              Paste the full SMS from Telebirr. We&apos;ll find the receipt link.
-            </p>
-          </TabsContent>
-
-          <TabsContent value="url" className="mt-3">
-            <Input
-              value={urlInput}
-              onChange={(e) => setUrlInput(e.target.value)}
-              disabled={isPending}
-              placeholder="https://transactioninfo.ethiotelecom.et/receipt/DL342PWLIQ"
-            />
-            <p className="mt-1.5 text-[11px] text-muted-foreground">
-              Paste the receipt link exactly as it appears.
-            </p>
-          </TabsContent>
-
-          <TabsContent value="text" className="mt-3">
-            <Input
-              value={textInput}
-              onChange={(e) => setTextInput(e.target.value)}
-              disabled={isPending}
-              placeholder="DL342PWLIQ"
-            />
-            <p className="mt-1.5 text-[11px] text-muted-foreground">
-              Paste only the transaction number (letters and digits).
-            </p>
-          </TabsContent>
-        </Tabs>
+        <div className="grid grid-cols-3 gap-2" aria-label="Supported payment providers">
+          {[
+            { key: "telebirr", name: "Telebirr", icon: "/telebirr.png" },
+            { key: "kaafi", name: "Kaafi Ebirr", icon: "/kaafi.png" },
+            { key: "coopay", name: "COOPay Ebirr", icon: "/coopay.png" },
+          ].map((bank) => (
+            <div key={bank.key} className={`flex min-w-0 items-center gap-1.5 rounded-lg border px-2 py-2 text-[10px] ${detectedReceipt?.provider === bank.key ? "border-primary bg-primary/5 text-foreground ring-1 ring-primary/30" : "text-muted-foreground"}`}>
+              <Image src={bank.icon} alt="" width={24} height={24} className="size-6 shrink-0 rounded-md object-contain" />
+              <span className="truncate">{bank.name}</span>
+            </div>
+          ))}
+        </div>
+        <textarea
+          value={receiptInput}
+          onChange={(e) => setReceiptInput(e.target.value)}
+          disabled={isPending}
+          rows={4}
+          placeholder="Paste a Telebirr, COOPay Ebirr, or Kaafi Ebirr receipt URL—or the full message containing that URL."
+          className="flex min-h-24 w-full resize-y rounded-lg border border-input bg-background px-3 py-2 text-sm shadow-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+        />
+        {detectedReceipt ? (
+          <p className="flex items-center gap-1.5 text-xs font-medium text-primary" role="status">
+            <IconLink className="size-3.5" /> Detected: {receiptProviderLabel(detectedReceipt.provider)}
+          </p>
+        ) : (
+          <p className="text-[11px] text-muted-foreground">We&apos;ll extract the receipt URL from your message and detect the provider automatically. Receipt text or a bare transaction number alone isn&apos;t accepted.</p>
+        )}
       </div>
 
       {error ? (
@@ -396,7 +359,7 @@ export function Checkout({ product, verified, onSuccess }: CheckoutProps) {
 
       <p className="text-center text-[11px] text-muted-foreground">
         <IconShieldCheck className="mr-1 inline size-3" />
-        Verified via Telebirr
+        Verified securely via the detected payment provider
       </p>
     </form>
   );

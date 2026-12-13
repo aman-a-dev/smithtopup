@@ -20,6 +20,7 @@ import {
   submitReceiptForOrderBot,
 } from "@/actions/bot";
 import { humanStatus } from "../helpers/format";
+import { extractReceiptUrlFromInput, receiptProviderLabel } from "@/lib/receipt-url";
 // ─────────────────────────────────────────────
 // Entry
 // ─────────────────────────────────────────────
@@ -159,12 +160,12 @@ async function startVoucherPurchase(
     `${EMOJI.gift} <b>You're buying 1× ${product.name}</b> — a digital voucher.`,
     "",
     `<b>Please pay ${formatPrice(created.totalAmountEtb)} to:</b>`,
-    `${EMOJI.geoPin} <code>${PAYMENTNUMBER}</code> — <b>${PAYMENTNAME}</b>`,
+    `${EMOJI.geoPin} <code>${PAYMENTNUMBER}</code> — <b>${PAYMENTNAME.join(" or ")}</b>`,
     "",
     `${EMOJI.sparkles} <b>Steps:</b>`,
-    `<b>a.</b> Open Telebirr`,
+    `<b>a.</b> Open Telebirr, COOPay Ebirr, or Kaafi Ebirr`,
     `<b>b.</b> Send the exact amount to the number above`,
-    `<b>c.</b> Reply here with your receipt URL or reference number`,
+    `<b>c.</b> Reply here with your receipt URL, or a message containing the URL`,
     "",
     `${EMOJI.file} <b>Order ref:</b> <code>${created.reference}</code>`,
     "",
@@ -401,16 +402,16 @@ async function handleConfirm(ctx: BotContext) {
     `${EMOJI.diamond} <b>Complete payment</b>`,
     "",
     `<b>Please pay ${formatPrice(created.totalAmountEtb)} to:</b>`,
-    `${EMOJI.geoPin} <code>${PAYMENTNUMBER}</code> — <b>${PAYMENTNAME}</b>`,
+    `${EMOJI.geoPin} <code>${PAYMENTNUMBER}</code> — <b>${PAYMENTNAME.join(" or ")}</b>`,
     "",
     `${EMOJI.sparkles} <b>Steps:</b>`,
-    `<b>a.</b> Open Telebirr`,
+    `<b>a.</b> Open Telebirr, COOPay Ebirr, or Kaafi Ebirr`,
     `<b>b.</b> Send the exact amount to the number above`,
-    `<b>c.</b> Reply here with your receipt URL or reference number`,
+    `<b>c.</b> Reply here with your receipt URL, or a message containing the URL`,
     "",
     `${EMOJI.file} <b>Order ref:</b> <code>${created.reference}</code>`,
     "",
-    `${EMOJI.info} <b>Supported:</b> full URL (https://transactioninfo.ethiotelecom.et/receipt/…) or the 8–14 character transaction number.`,
+    `${EMOJI.info} <b>Supported:</b> Telebirr, COOPay Ebirr, or Kaafi Ebirr receipt URL. For SMS, include its receipt URL.`,
   ].join("\n");
 
   const gifUrl = publicUrl("pay.gif");
@@ -437,14 +438,23 @@ async function handleReceiptInput(ctx: BotContext, text: string) {
   const trimmed = text.trim();
   if (!trimmed) {
     await ctx.reply(
-      `${EMOJI.warning} <b>Please paste a receipt URL or reference.</b>`,
+      `${EMOJI.warning} <b>Please paste a supported receipt URL or a message containing its URL.</b>`,
+      { parse_mode: "HTML" },
+    );
+    return true;
+  }
+
+  const extracted = extractReceiptUrlFromInput(trimmed);
+  if (!extracted) {
+    await ctx.reply(
+      `${EMOJI.warning} <b>Please send a Telebirr, COOPay Ebirr, or Kaafi Ebirr receipt URL, or a message containing its URL.</b>`,
       { parse_mode: "HTML" },
     );
     return true;
   }
 
   const loading = await ctx.reply(
-    `${EMOJI.clock} <b>Verifying your payment…</b>`,
+    `${EMOJI.clock} <b>Detected ${receiptProviderLabel(extracted.provider)}.</b> Verifying your payment…`,
     { parse_mode: "HTML" },
   );
 
@@ -549,4 +559,3 @@ export function registerBuy(bot: Bot<BotContext>) {
     return next();
   });
 }
-

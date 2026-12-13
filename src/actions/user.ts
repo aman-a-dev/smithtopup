@@ -14,6 +14,7 @@ import {
   type VerifySuccess,
   type VerificationStatusResponse,
 } from "@/lib/payment";
+import { extractReceiptUrlFromInput, matchesAllowedReceiverName } from "@/lib/receipt-url";
 import {
   extractReceiptDate,
   checkReceiptNotBefore,
@@ -584,7 +585,7 @@ const submitReceiptSchema = z.object({
   orderId: z.string().min(1),
   receiptInput: z
     .string()
-    .min(1, "Paste your Telebirr message, receipt URL, or transaction number."),
+    .min(1, "Paste a supported receipt URL, or a message containing its URL."),
 });
 
 export type DeliveredVoucher = {
@@ -602,42 +603,6 @@ export type SubmitReceiptResult =
     vouchers?: DeliveredVoucher[];
   }
   | { ok: false; error: string; code?: string };
-
-/**
- * Pulls the receipt reference (and canonical URL, if a URL is present) out
- * of any of these three inputs without relying on the SMS wording:
- *
- *  1. Full SMS text — scan for the Telebirr host anywhere in the string,
- *     then read `/receipt/<CODE>`.
- *  2. A bare URL — same extraction.
- *  3. A bare reference like `DL342PWLIQ`.
- *
- * Returns `null` when no receipt-like token is present.
- */
-function extractReceiptFromAnyInput(
-  raw: string,
-): { reference: string; url?: string } | null {
-  const trimmed = raw.trim();
-  if (!trimmed) return null;
-
-  const hostIdx = trimmed.toLowerCase().indexOf(TELEBIRR_HOST);
-  if (hostIdx !== -1) {
-    const afterHost = trimmed.slice(hostIdx + TELEBIRR_HOST.length);
-    const m = afterHost.match(/\/receipt\/([A-Za-z0-9]+)/i);
-    if (!m) return null;
-    const reference = m[1].toUpperCase();
-    return {
-      reference,
-      url: `https://${TELEBIRR_HOST}/receipt/${reference}`,
-    };
-  }
-
-  if (/^[A-Za-z0-9]{6,32}$/.test(trimmed)) {
-    return { reference: trimmed.toUpperCase() };
-  }
-
-  return null;
-}
 
 /**
  * Verifies the receipt via links.et with `expect`, then, on success,
@@ -734,13 +699,12 @@ export async function submitReceiptAndFulfill(
     return { ok: false, code: balance.code, error: balance.error };
   }
   // ── Extract the receipt ──
-  const extracted = extractReceiptFromAnyInput(receiptInput);
+  const extracted = extractReceiptUrlFromInput(receiptInput);
   if (!extracted) {
     return {
       ok: false,
       error:
-        "Couldn't find a Telebirr receipt in what you pasted. " +
-        "Paste the full SMS, the receipt link, or the transaction number.",
+        "Couldn't find a supported payment receipt URL. Paste the receipt URL, or a message containing its URL.",
     };
   }
 
@@ -761,14 +725,12 @@ export async function submitReceiptAndFulfill(
   let verifyResult: Awaited<ReturnType<typeof verifyReceipt>>;
   try {
     verifyResult = await verifyReceipt({
-      ...(extracted.url
-        ? { url: extracted.url }
-        : { reference: extracted.reference }),
+      url: extracted.url,
       waitMs: 20_000,
       idempotencyKey,
       expect: {
         receiverAccount: PAYMENTNUMBER,
-        receiverName: PAYMENTNAME,
+        receiverName: PAYMENTNAME[0],
         amount: totalNum,
       },
     });
@@ -829,12 +791,15 @@ export async function submitReceiptAndFulfill(
 
   // 2. Receiver
   const receiver = success.receiverCheck;
-  if (!receiver || receiver.match !== true) {
+  const receiverNameAccepted =
+    receiver?.name === "match" ||
+    matchesAllowedReceiverName(receiver?.receiver?.name, PAYMENTNAME);
+  if (!receiver || receiver.account !== "match" || !receiverNameAccepted) {
     return {
       ok: false,
       error:
         `This receipt was not paid to the correct account. ` +
-        `Please pay to ${PAYMENTNUMBER} (${PAYMENTNAME}) and try again.`,
+        `Please pay to ${PAYMENTNUMBER} (${PAYMENTNAME.join(" or ")}) and try again.`,
     };
   }
 
@@ -1068,7 +1033,7 @@ const placeOrderSchema = z.object({
   requirements: z.record(z.string(), z.string().min(1)),
   receiptInput: z
     .string()
-    .min(1, "Paste your Telebirr receipt URL or transaction number."),
+    .min(1, "Paste a supported receipt URL, or a message containing its URL."),
   playerName: z.string().optional(),
   playerRegion: z.string().optional(),
 });
@@ -1119,9 +1084,8 @@ export async function placeOrderWithVerifiedPayment(
     return {
       ok: false,
       error:
-        "That doesn't look like a Telebirr receipt. Paste the receipt URL " +
-        "(https://transactioninfo.ethiotelecom.et/receipt/…) or the " +
-        "transaction number (8–14 letters/digits).",
+        "That doesn't look like a supported receipt URL. Paste the receipt URL " +
+        "or a message that contains the URL.",
     };
   }
 
@@ -1318,57 +1282,17 @@ export async function placeOrderWithVerifiedPayment(
 // Helpers
 // ─────────────────────────────────────────────
 
-const TELEBIRR_HOST = "transactioninfo.ethiotelecom.et";
-
-/** Telebirr references: 8–14 letters/digits, no suffix. */
-const TELEBIRR_REF_RE = /^[A-Z0-9]{8,14}$/i;
-
-/** Path segment after `/receipt/` in a Telebirr URL. */
-const TELEBIRR_URL_RE =
-  /^https?:\/\/transactioninfo\.ethiotelecom\.et\/receipt\/([A-Z0-9]{8,14})\/?$/i;
-
 type NormalisedReceipt =
   | { kind: "url"; url: string }
   | { kind: "reference"; reference: string };
 
 /**
- * Legacy strict normaliser used only by the deprecated path. The new
- * `submitReceiptAndFulfill` uses `extractReceiptFromAnyInput` above, which
- * also accepts the full SMS text.
+ * URL-only normaliser retained for the deprecated path. Messages are accepted
+ * only when they contain a supported receipt URL.
  */
 function normaliseReceiptInput(raw: string): NormalisedReceipt | null {
-  const trimmed = raw.trim();
-  if (!trimmed) return null;
-
-  if (/^https?:\/\//i.test(trimmed)) {
-    const match = trimmed.match(TELEBIRR_URL_RE);
-    if (match) {
-      return {
-        kind: "url",
-        url: `https://${TELEBIRR_HOST}/receipt/${match[1].toUpperCase()}`,
-      };
-    }
-    return null;
-  }
-
-  const noProto = trimmed.replace(/^\/+/, "");
-  if (noProto.toLowerCase().startsWith(`${TELEBIRR_HOST}/`)) {
-    const withProto = `https://${noProto}`;
-    const match = withProto.match(TELEBIRR_URL_RE);
-    if (match) {
-      return {
-        kind: "url",
-        url: `https://${TELEBIRR_HOST}/receipt/${match[1].toUpperCase()}`,
-      };
-    }
-    return null;
-  }
-
-  if (TELEBIRR_REF_RE.test(trimmed)) {
-    return { kind: "reference", reference: trimmed.toUpperCase() };
-  }
-
-  return null;
+  const extracted = extractReceiptUrlFromInput(raw);
+  return extracted ? { kind: "url", url: extracted.url } : null;
 }
 
 /**
