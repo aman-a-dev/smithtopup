@@ -16,6 +16,7 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@/components/ui/empty";
+import { AnimatedThemeToggler } from "@/components/common/animated-theme-toggler"
 
 
 export default function ProfilePage() {
@@ -76,6 +77,7 @@ async function ProfileContent() {
   return (
     <div className="space-y-6">
       <ProfileBlock user={serializeDecimals(user)} />
+      <AnimatedThemeToggler />
       <ReferralCard {...invitation} />
     </div>
   );

@@ -7,7 +7,7 @@ import { resetFlow } from "../session";
 import { sendAssetPhoto } from "../assets";
 import { safeEditOrSend } from "../helpers/render";
 import { EMOJI } from "../emoji";
-import { getReferralBotUsername, REFERRAL_REWARD_ETB } from "@/lib/referrals";
+import { getReferralBotUsername, REFERRAL_REWARD_ETB } from "@/lib/constants";
 
 function escapeHtml(value: string) {
   const replacements: Record<string, string> = {
