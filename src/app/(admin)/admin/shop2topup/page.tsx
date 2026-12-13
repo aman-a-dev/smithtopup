@@ -250,6 +250,73 @@ export default function Shop2TopupPage() {
           <p className="text-sm text-destructive">{account.error}</p>
         ) : null}
       </section>
+      {/* Orders */}
+      <section className="space-y-2">
+        <h2 className="text-sm font-semibold">Recent provider orders</h2>
+        {loading ? <Skeleton className="h-48 w-full" /> : null}
+        {!loading && orders?.ok && orderList.length > 0 ? (
+          <div className="overflow-x-auto rounded-xl border bg-card">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>order_id</TableHead>
+                  <TableHead>status</TableHead>
+                  <TableHead>subcategory</TableHead>
+                  <TableHead className="text-right">qty</TableHead>
+                  <TableHead className="text-right">charged</TableHead>
+                  <TableHead>player</TableHead>
+                  <TableHead>created_at</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {orderList.map((o) => (
+                  <TableRow key={o.order_id}>
+                    <TableCell className="font-mono text-[10px]">
+                      <span className="inline-flex items-center gap-1">{o.order_id.slice(0, 8)}…<CopyValue value={o.order_id} label="Copy provider order ID" /></span>
+                    </TableCell>
+                    <TableCell>
+                      <Badge
+                        variant={
+                          o.status === "completed"
+                            ? "default"
+                            : o.status === "refunded"
+                              ? "destructive"
+                              : "secondary"
+                        }
+                      >
+                        {o.status}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="max-w-40 truncate text-xs">
+                      {o.subcategory_name}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {o.quantity}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {fmtUsd(o.charged_amount)}
+                    </TableCell>
+                    <TableCell className="text-xs">
+                      <span className="inline-flex items-center gap-1">{o.player_name ?? o.player_id ?? "—"}{o.player_id ? <CopyValue value={o.player_id} label="Copy player ID" /> : null}</span>
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
+                      {new Date(o.created_at).toLocaleString()}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        ) : null}
+        {!loading && orders?.ok && orderList.length === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            No provider orders yet.
+          </p>
+        ) : null}
+        {!loading && orders && !orders.ok ? (
+          <p className="text-sm text-destructive">{orders.error}</p>
+        ) : null}
+      </section>
 
       {/* Big categories */}
       <section className="space-y-2">
@@ -393,74 +460,6 @@ export default function Shop2TopupPage() {
         ) : null}
         {showSubs && !subLoading && subCats && !subCats.ok ? (
           <p className="text-sm text-destructive">{subCats.error}</p>
-        ) : null}
-      </section>
-
-      {/* Orders */}
-      <section className="space-y-2">
-        <h2 className="text-sm font-semibold">Recent provider orders</h2>
-        {loading ? <Skeleton className="h-48 w-full" /> : null}
-        {!loading && orders?.ok && orderList.length > 0 ? (
-          <div className="overflow-x-auto rounded-xl border bg-card">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>order_id</TableHead>
-                  <TableHead>status</TableHead>
-                  <TableHead>subcategory</TableHead>
-                  <TableHead className="text-right">qty</TableHead>
-                  <TableHead className="text-right">charged</TableHead>
-                  <TableHead>player</TableHead>
-                  <TableHead>created_at</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {orderList.map((o) => (
-                  <TableRow key={o.order_id}>
-                    <TableCell className="font-mono text-[10px]">
-                      <span className="inline-flex items-center gap-1">{o.order_id.slice(0, 8)}…<CopyValue value={o.order_id} label="Copy provider order ID" /></span>
-                    </TableCell>
-                    <TableCell>
-                      <Badge
-                        variant={
-                          o.status === "completed"
-                            ? "default"
-                            : o.status === "refunded"
-                              ? "destructive"
-                              : "secondary"
-                        }
-                      >
-                        {o.status}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="max-w-40 truncate text-xs">
-                      {o.subcategory_name}
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums">
-                      {o.quantity}
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums">
-                      {fmtUsd(o.charged_amount)}
-                    </TableCell>
-                    <TableCell className="text-xs">
-                      <span className="inline-flex items-center gap-1">{o.player_name ?? o.player_id ?? "—"}{o.player_id ? <CopyValue value={o.player_id} label="Copy player ID" /> : null}</span>
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
-                      {new Date(o.created_at).toLocaleString()}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
-        ) : null}
-        {!loading && orders?.ok && orderList.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
-            No provider orders yet.
-          </p>
-        ) : null}
-        {!loading && orders && !orders.ok ? (
-          <p className="text-sm text-destructive">{orders.error}</p>
         ) : null}
       </section>
     </div>
