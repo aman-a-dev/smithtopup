@@ -1,7 +1,8 @@
 import "server-only";
 import prisma from "@/lib/prisma";
+import { TELEGRAM_BOT_USERNAME, REFERRAL_REWARD_ETB } from "./constants"
 
-export const REFERRAL_REWARD_ETB = 3;
+
 
 /** Attribute a newly registered Telegram user and reward the inviter once. */
 export async function attributeReferral(
@@ -32,5 +33,5 @@ export async function attributeReferral(
 }
 
 export function getReferralBotUsername() {
-  return (process.env.NEXT_PUBLIC_TELEGRAM_BOT_USERNAME || "@smithgametopup_bot").replace(/^@/, "");
+  return (TELEGRAM_BOT_USERNAME || "@smithgametopup_bot").replace(/^@/, "");
 }

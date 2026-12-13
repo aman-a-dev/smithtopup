@@ -2,7 +2,9 @@
 
 import prisma from "@/lib/prisma";
 import { requireUser } from "@/lib/auth/get-user";
-import { getReferralBotUsername, REFERRAL_REWARD_ETB } from "@/lib/referrals";
+import { getReferralBotUsername } from "@/lib/referrals";
+import { REFERRAL_REWARD_ETB } from "@/lib/constants"
+
 
 export async function getInvitationData() {
   const user = await requireUser();
