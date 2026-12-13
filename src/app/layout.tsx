@@ -2,6 +2,7 @@ import "./globals.css";
 import { Toaster } from "@/components/ui/toast"
 import Script from "next/script";
 import { TelegramInit } from "@/components/common/telegram-init";
+import { ThemeProvider } from "@/components/common/context";
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
@@ -15,8 +16,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           src="https://telegram.org/js/telegram-web-app.js"
           strategy="beforeInteractive"
         />
-        {children}
-        <Toaster />
+        <ThemeProvider>
+          {children}
+          <Toaster />
+        </ThemeProvider>
       </body>
       <TelegramInit />
     </html>

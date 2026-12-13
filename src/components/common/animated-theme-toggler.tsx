@@ -1,10 +1,11 @@
 "use client"
 
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useRef } from "react"
 import { IconMoon, IconSun } from "@tabler/icons-react"
 import { flushSync } from "react-dom"
 
 import { cn } from "@/lib/utils"
+import { useTheme } from "@/components/common/context"
 
 export type TransitionVariant =
   | "circle"
@@ -15,18 +16,12 @@ export type TransitionVariant =
   | "rectangle"
   | "star"
 
-interface AnimatedThemeTogglerProps extends React.ComponentPropsWithoutRef<"button"> {
+interface AnimatedThemeTogglerProps
+  extends React.ComponentPropsWithoutRef<"button"> {
   duration?: number
   variant?: TransitionVariant
   /** When true, the transition expands from the viewport center instead of the button center. */
   fromCenter?: boolean
-  /**
-   * Controlled theme value. When provided, the parent owns persistence
-   * (e.g. `next-themes`) and this component will not write to localStorage.
-   */
-  theme?: "light" | "dark"
-  /** Called on toggle. Pair with `theme` for controlled usage. */
-  onThemeChange?: (theme: "light" | "dark") => void
 }
 
 function polygonCollapsed(point: string, vertexCount: number): string {
@@ -155,14 +150,13 @@ export const AnimatedThemeToggler = ({
   duration = 400,
   variant,
   fromCenter = false,
-  theme,
-  onThemeChange,
   ...props
 }: AnimatedThemeTogglerProps) => {
   const shape = variant ?? "circle"
-  const isControlled = theme !== undefined
-  const [internalIsDark, setInternalIsDark] = useState(false)
-  const isDark = isControlled ? theme === "dark" : internalIsDark
+  const { resolvedTheme, setTheme } = useTheme()
+  // `resolvedTheme` is undefined until next-themes mounts. Treat that as light
+  // so the icon is deterministic on both server and first client render.
+  const isDark = resolvedTheme === "dark"
   const buttonRef = useRef<HTMLButtonElement>(null)
   const isTransitioningRef = useRef(false)
   const activeAnimRef = useRef<Animation | null>(null)
@@ -183,24 +177,6 @@ export const AnimatedThemeToggler = ({
     }
   }, [cancelAnim])
 
-  useEffect(() => {
-    if (isControlled) return
-
-    const updateTheme = () => {
-      setInternalIsDark(document.documentElement.classList.contains("dark"))
-    }
-
-    updateTheme()
-
-    const observer = new MutationObserver(updateTheme)
-    observer.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ["class"],
-    })
-
-    return () => observer.disconnect()
-  }, [isControlled])
-
   const toggleTheme = useCallback(() => {
     const button = buttonRef.current
     if (
@@ -209,6 +185,12 @@ export const AnimatedThemeToggler = ({
       document.documentElement.dataset.magicuiThemeVt === "active"
     )
       return
+
+    // Read the actual applied class instead of relying on `resolvedTheme`,
+    // which is undefined during the first render before next-themes mounts.
+    const currentlyDark =
+      document.documentElement.classList.contains("dark")
+    const newTheme = currentlyDark ? "light" : "dark"
 
     // innerWidth/innerHeight (not visualViewport): percentages must resolve
     // against the snapshot reference box, which includes classic scrollbars.
@@ -232,16 +214,13 @@ export const AnimatedThemeToggler = ({
     )
 
     const applyTheme = () => {
-      const newTheme = !isDark
-      // Always toggle the class synchronously so the View Transitions API
-      // snapshots the new theme inside the startViewTransition callback.
-      document.documentElement.classList.toggle("dark")
-      if (isControlled) {
-        onThemeChange?.(newTheme ? "dark" : "light")
-      } else {
-        setInternalIsDark(newTheme)
-        localStorage.setItem("theme", newTheme ? "dark" : "light")
-      }
+      // Toggle the class synchronously so the View Transitions API snapshots
+      // the new theme inside the startViewTransition callback. next-themes
+      // will re-apply the same class from its effect — a no-op — but this
+      // guarantees the snapshot is correct even before that effect runs.
+      document.documentElement.classList.toggle("dark", newTheme === "dark")
+      // Hand persistence + React state back to next-themes.
+      setTheme(newTheme)
     }
 
     if (typeof document.startViewTransition !== "function") {
@@ -267,6 +246,7 @@ export const AnimatedThemeToggler = ({
     // Pin the collapsed clip-path via CSS so Firefox does not paint the new
     // theme unclipped between snapshot and the ready.then() JS animation.
     root.style.setProperty("--magicui-theme-vt-clip-from", clipPath[0])
+
     const cleanup = () => {
       isTransitioningRef.current = false
       delete root.dataset.magicuiThemeVt
@@ -290,12 +270,11 @@ export const AnimatedThemeToggler = ({
       ready
         .then(() => {
           const anim = document.documentElement.animate(
-            {
-              clipPath,
-            },
+            { clipPath },
             {
               duration,
-              // Star: linear avoids easing overshoot that fights polygon interpolation at t→1; VT group duration is synced above.
+              // Star: linear avoids easing overshoot that fights polygon
+              // interpolation at t→1; the VT group duration is synced above.
               easing: shape === "star" ? "linear" : "ease-in-out",
               fill: "forwards",
               pseudoElement: "::view-transition-new(root)",
@@ -305,15 +284,7 @@ export const AnimatedThemeToggler = ({
         })
         .catch(() => { })
     }
-  }, [
-    shape,
-    fromCenter,
-    duration,
-    isDark,
-    isControlled,
-    onThemeChange,
-    cancelAnim,
-  ])
+  }, [shape, fromCenter, duration, setTheme, cancelAnim])
 
   return (
     <button
