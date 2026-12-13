@@ -23,6 +23,13 @@ export async function authenticateTelegram(
 
   const { user, startParam } = result
 
+  // Only a first-time account creation can earn a referral reward.
+  const existingUser = await prisma.user.findUnique({
+    where: { telegramId: String(user.id) },
+    select: { id: true },
+  });
+  const isNewRegistration = !existingUser;
+
   // `first_name` is required by `telegramUserSchema`, so this is always a string.
   const name = displayName(user)
   const avatar = user.photo_url ?? null
@@ -40,7 +47,7 @@ export async function authenticateTelegram(
     select: { id: true, name: true, avatar: true, role: true },
   })
 
-  await attributeReferral(String(user.id), startParam)
+  await attributeReferral(String(user.id), startParam, isNewRegistration)
 
   await setSessionCookie(saved.id)
 

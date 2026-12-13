@@ -22,11 +22,14 @@ import { AnimatedThemeToggler } from "@/components/common/animated-theme-toggler
 export default function ProfilePage() {
   return (
     <div className="mx-auto w-full max-w-3xl space-y-6 px-4 pt-6 pb-24">
-      <header className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Profile</h1>
-        <p className="text-sm text-muted-foreground">
-          Your account and quick links.
-        </p>
+      <header className="flex items-start justify-between gap-4">
+        <div className="space-y-1">
+          <h1 className="text-2xl font-semibold tracking-tight">Profile</h1>
+          <p className="text-sm text-muted-foreground">
+            Your account and quick links.
+          </p>
+        </div>
+        <AnimatedThemeToggler />
       </header>
 
       <Suspense fallback={<ProfileBlockSkeleton />}>
@@ -77,7 +80,6 @@ async function ProfileContent() {
   return (
     <div className="space-y-6">
       <ProfileBlock user={serializeDecimals(user)} />
-      <AnimatedThemeToggler />
       <ReferralCard {...invitation} />
     </div>
   );

@@ -12,7 +12,7 @@ export async function getInvitationData() {
     prisma.user.findMany({
       where: { referredById: user.id },
       orderBy: { createdAt: "desc" },
-      select: { id: true, name: true, username: true, createdAt: true },
+      select: { id: true, avatar: true, name: true, username: true, createdAt: true },
     }),
     prisma.user.findUnique({ where: { id: user.id }, select: { balance: true, telegramId: true } }),
   ]);
@@ -23,6 +23,7 @@ export async function getInvitationData() {
     rewardPerReferralEtb: REFERRAL_REWARD_ETB,
     referrals: referrals.map((referral) => ({
       id: referral.id,
+      avatar: referral.avatar,
       name: referral.name || (referral.username ? `@${referral.username}` : "Telegram user"),
       username: referral.username,
       joinedAt: referral.createdAt.toISOString(),

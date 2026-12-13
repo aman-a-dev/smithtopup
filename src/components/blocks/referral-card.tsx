@@ -4,12 +4,13 @@ import { useState } from "react";
 import { IconCheck, IconCopy, IconGift, IconUsers } from "@tabler/icons-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 
 type ReferralCardProps = {
   referralLink: string;
   balanceEtb: number;
   rewardPerReferralEtb: number;
-  referrals: { id: string; name: string; username: string | null; joinedAt: string }[];
+  referrals: { id: string; avatar: string | null; name: string; username: string | null; joinedAt: string }[];
 };
 
 export function ReferralCard({ referralLink, balanceEtb, rewardPerReferralEtb, referrals }: ReferralCardProps) {
@@ -48,7 +49,13 @@ export function ReferralCard({ referralLink, balanceEtb, rewardPerReferralEtb, r
             <ul className="divide-y rounded-md border">
               {referrals.map((referral) => (
                 <li key={referral.id} className="flex items-center justify-between gap-3 px-3 py-2.5">
-                  <span className="min-w-0 truncate text-sm">{referral.name}</span>
+                  <span className="flex min-w-0 items-center gap-2">
+                    <Avatar className="size-8 shrink-0">
+                      {referral.avatar?.match(/^https?:\/\//) ? <AvatarImage src={referral.avatar} alt={referral.name} referrerPolicy="no-referrer" /> : null}
+                      <AvatarFallback className="text-[10px]">{referral.name.slice(0, 2).toUpperCase()}</AvatarFallback>
+                    </Avatar>
+                    <span className="truncate text-sm">{referral.name}</span>
+                  </span>
                   <span className="shrink-0 text-xs text-muted-foreground">{new Date(referral.joinedAt).toLocaleDateString()}</span>
                 </li>
               ))}

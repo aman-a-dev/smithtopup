@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "@/components/ui/toast";
+import { PendingOrderActions } from "@/components/blocks/pending-order-actions";
 import { cn, formatPrice, type Serialized } from "@/lib/utils";
 import type {
   OrderItemModel,
@@ -336,6 +337,14 @@ export function OrderCard({ order }: OrderCardProps) {
               {formatPrice(order.totalAmountEtb)}
             </span>
           </div>
+
+          {order.status === "AWAITING_PAYMENT" && !order.payment ? (
+            <PendingOrderActions
+              orderId={order.id}
+              reference={order.reference}
+              totalAmountEtb={Number(order.totalAmountEtb)}
+            />
+          ) : null}
 
           {/* Payment */}
           {order.payment ? (

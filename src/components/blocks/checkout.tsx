@@ -14,6 +14,7 @@ import {
 } from "@tabler/icons-react";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { PaymentGuide } from "@/components/blocks/payment-guide";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { Separator } from "@/components/ui/separator";
@@ -251,7 +252,7 @@ export function Checkout({ product, verified, onSuccess }: CheckoutProps) {
 
       {/* ── Payment instructions ── */}
       <div className="space-y-2">
-        <p className="text-xs text-muted-foreground">Transfer exactly</p>
+        <p className="text-xs text-muted-foreground">Transfer this amount or more (an extra amount is treated as a tip).</p>
         <p className="text-2xl font-semibold tabular-nums">
           {formatPrice(total)}
         </p>
@@ -271,8 +272,9 @@ export function Checkout({ product, verified, onSuccess }: CheckoutProps) {
             <IconCopy className="size-4" />
           </Button>
         </div>
-        <p className="text-xs text-muted-foreground">{PAYMENTNAME.join(" or ")}</p>
+        <p className="text-xs text-muted-foreground">Receiver name: {PAYMENTNAME.join(" or ")}</p>
       </div>
+      <PaymentGuide />
 
       <div className="overflow-hidden rounded-lg border bg-muted">
         <Image

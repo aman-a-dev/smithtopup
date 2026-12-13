@@ -336,7 +336,7 @@ export function AdminDashboard({ stats }: AdminDashboardProps) {
                   <div className="flex items-center justify-between gap-3">
                     <dt className="text-muted-foreground">Account</dt>
                     <dd className="truncate font-medium">
-                      {stats.shop2topup.data.username}
+                      {stats.shop2topup.data.email ?? stats.shop2topup.data.username ?? "—"}
                     </dd>
                   </div>
                   <div className="flex items-center justify-between gap-3">
@@ -344,12 +344,12 @@ export function AdminDashboard({ stats }: AdminDashboardProps) {
                     <dd
                       className={cn(
                         "font-medium",
-                        stats.shop2topup.data.enabled
-                          ? "text-emerald-600 dark:text-emerald-400"
-                          : "text-destructive",
+                        stats.shop2topup.data.enabled === false
+                          ? "text-destructive"
+                          : "text-emerald-600 dark:text-emerald-400",
                       )}
                     >
-                      {stats.shop2topup.data.enabled ? "Enabled" : "Disabled"}
+                      {stats.shop2topup.data.enabled === false ? "Disabled" : "Connected"}
                       {stats.shop2topup.data.verified ? " · Verified" : ""}
                     </dd>
                   </div>

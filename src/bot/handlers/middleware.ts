@@ -16,6 +16,12 @@ export const resolveBotUser: MiddlewareFn<BotContext> = async (ctx, next) => {
   const avatar = null;
   const username = from.username ?? null;
 
+  const existingUser = await prisma.user.findUnique({
+    where: { telegramId },
+    select: { id: true },
+  });
+  const isNewRegistration = !existingUser;
+
   const user = await prisma.user.upsert({
     where: { telegramId },
     update: { name, username, avatar },
@@ -25,7 +31,7 @@ export const resolveBotUser: MiddlewareFn<BotContext> = async (ctx, next) => {
   // Telegram bot deep links deliver their payload only on /start.
   if (ctx.message?.text?.startsWith("/start")) {
     const payload = ctx.message.text.match(/^\/start(?:@\w+)?(?:\s+(\S+))?/)?.[1] ?? "";
-    if (/^\d+$/.test(payload)) await attributeReferral(telegramId, payload);
+    if (/^\d+$/.test(payload)) await attributeReferral(telegramId, payload, isNewRegistration);
   }
 
   // Defensive: grammY normally initialises ctx.state = {}, but if the

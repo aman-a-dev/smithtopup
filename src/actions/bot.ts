@@ -349,6 +349,18 @@ export type SubmitReceiptBotResult =
   }
   | { ok: false; error: string; code?: string };
 
+export async function cancelAwaitingOrderBot(input: { orderId: string; userId: string }) {
+  const deleted = await prisma.order.deleteMany({
+    where: {
+      id: input.orderId,
+      userId: input.userId,
+      status: "AWAITING_PAYMENT",
+      payment: { is: null },
+    },
+  });
+  return deleted.count === 1;
+}
+
 export async function submitReceiptForOrderBot(
   input: z.infer<typeof submitReceiptSchema>,
 ): Promise<SubmitReceiptBotResult> {

@@ -184,6 +184,24 @@ export async function getUserOrders(limit: number = 50) {
   return serializeDecimals(data);
 }
 
+/** Permanently remove a user's unpaid order while it is still awaiting payment. */
+export async function deleteAwaitingPaymentOrder(orderId: string) {
+  const user = await requireUserSession();
+  const deleted = await prisma.order.deleteMany({
+    where: {
+      id: orderId,
+      userId: user.id,
+      status: "AWAITING_PAYMENT",
+      payment: { is: null },
+    },
+  });
+  if (deleted.count !== 1) {
+    return { ok: false as const, error: "This order is no longer awaiting payment." };
+  }
+  revalidatePath("/orders");
+  return { ok: true as const };
+}
+
 /** Toggle favourite: add if missing, remove if present. Returns updated list. */
 export async function toggleFavorite(productId: string) {
   const user = await requireUserSession();

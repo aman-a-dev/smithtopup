@@ -8,6 +8,9 @@ import { resetFlow } from "../session";
 import { safeEditOrSend } from "../helpers/render";
 import { EMOJI, EMOJI_ID } from "../emoji";
 import { humanStatus } from "../helpers/format";
+import { setFlow } from "../session";
+import { cancelAwaitingOrderBot } from "@/actions/bot";
+import { PAYMENTNAME, PAYMENTNUMBER } from "@/lib/constants";
 
 export async function showOrders(ctx: BotContext) {
   resetFlow(ctx);
@@ -106,7 +109,62 @@ async function viewOrder(ctx: BotContext, orderId: string) {
     }
   }
 
-  await safeEditOrSend(ctx, lines.join("\n"), navRow());
+  const keyboard = new InlineKeyboard();
+  if (order.status === "AWAITING_PAYMENT" && !order.payment) {
+    keyboard.text("Continue payment", `order:pay:${order.id}`).row();
+    keyboard.text("Cancel order", `order:cancel:${order.id}`).row();
+  }
+  keyboard.text("Back to orders", "menu:orders").icon(EMOJI_ID.orders)
+    .text("Home", "nav:home").icon(EMOJI_ID.home);
+  await safeEditOrSend(ctx, lines.join("\n"), keyboard);
+}
+
+async function resumePayment(ctx: BotContext, orderId: string) {
+  const user = ctx.state.user;
+  if (!user) return;
+  const order = await prisma.order.findFirst({
+    where: { id: orderId, userId: user.id, status: "AWAITING_PAYMENT", payment: null },
+  });
+  if (!order) {
+    await safeEditOrSend(ctx, `${EMOJI.warning} <b>This order is no longer awaiting payment.</b>`, navRow());
+    return;
+  }
+  setFlow(ctx, {
+    step: "enter-receipt",
+    pendingOrderId: order.id,
+    pendingOrderReference: order.reference,
+    pendingAmountEtb: Number(order.totalAmountEtb),
+  });
+  const keyboard = new InlineKeyboard()
+    .text("Payment guide", "payment:guide").row()
+    .text("View orders", "menu:orders").icon(EMOJI_ID.orders)
+    .text("Home", "nav:home").icon(EMOJI_ID.home);
+  await safeEditOrSend(ctx, [
+    `${EMOJI.diamond} <b>Continue payment</b>`,
+    "",
+    `<b>Order ref:</b> <code>${order.reference}</code>`,
+    `<b>Pay ${formatPrice(Number(order.totalAmountEtb))} or more (extra is a tip).</b>`,
+    "",
+    `Receiver: <code>${PAYMENTNUMBER}</code> — <b>${PAYMENTNAME.join(" or ")}</b>.`,
+    `After paying with Telebirr, COOPay Ebirr, or Kaafi Ebirr, paste the payment message or receipt URL here.`,
+  ].join("\n"), keyboard);
+}
+
+async function confirmCancelOrder(ctx: BotContext, orderId: string) {
+  const user = ctx.state.user;
+  if (!user) return;
+  const order = await prisma.order.findFirst({
+    where: { id: orderId, userId: user.id, status: "AWAITING_PAYMENT", payment: null },
+    select: { id: true, reference: true },
+  });
+  if (!order) {
+    await safeEditOrSend(ctx, `${EMOJI.warning} <b>This order is no longer eligible for cancellation.</b>`, navRow());
+    return;
+  }
+  const keyboard = new InlineKeyboard()
+    .text("Yes, delete order", `order:delete:${order.id}`)
+    .text("Keep order", `order:view:${order.id}`);
+  await safeEditOrSend(ctx, `${EMOJI.warning} <b>Delete unpaid order ${order.reference}?</b> This cannot be undone.`, keyboard);
 }
 
 export function registerOrders(bot: Bot<BotContext>) {
@@ -114,5 +172,24 @@ export function registerOrders(bot: Bot<BotContext>) {
   bot.callbackQuery(/^order:view:(.+)$/, async (ctx) => {
     await ctx.answerCallbackQuery();
     await viewOrder(ctx, ctx.match[1]);
+  });
+  bot.callbackQuery(/^order:pay:(.+)$/, async (ctx) => {
+    await ctx.answerCallbackQuery();
+    await resumePayment(ctx, ctx.match[1]);
+  });
+  bot.callbackQuery(/^order:cancel:(.+)$/, async (ctx) => {
+    await ctx.answerCallbackQuery();
+    await confirmCancelOrder(ctx, ctx.match[1]);
+  });
+  bot.callbackQuery(/^order:delete:(.+)$/, async (ctx) => {
+    await ctx.answerCallbackQuery();
+    const user = ctx.state.user;
+    if (!user) return;
+    const deleted = await cancelAwaitingOrderBot({ orderId: ctx.match[1], userId: user.id });
+    await safeEditOrSend(
+      ctx,
+      deleted ? `${EMOJI.check} <b>Unpaid order deleted.</b>` : `${EMOJI.warning} <b>Order not found or no longer eligible for deletion.</b>`,
+      navRow(),
+    );
   });
 }

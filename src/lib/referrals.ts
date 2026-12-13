@@ -8,8 +8,9 @@ import { TELEGRAM_BOT_USERNAME, REFERRAL_REWARD_ETB } from "./constants"
 export async function attributeReferral(
   invitedTelegramId: string,
   inviterTelegramId: string | null | undefined,
+  isNewRegistration: boolean,
 ) {
-  if (!inviterTelegramId || invitedTelegramId === inviterTelegramId) return false;
+  if (!isNewRegistration || !inviterTelegramId || invitedTelegramId === inviterTelegramId) return false;
 
   return prisma.$transaction(async (tx) => {
     const [invited, inviter] = await Promise.all([

@@ -1,7 +1,7 @@
 import type { Bot } from "grammy";
 import prisma from "@/lib/prisma";
 import { formatPrice } from "@/lib/utils";
-import { PAYMENTNAME, PAYMENTNUMBER, SUPPORTLINK } from "@/lib/constants";
+import { PAYMENTNAME, PAYMENTNUMBER, PAYMENT_GUIDE_TEXT, SUPPORTLINK } from "@/lib/constants";
 import type { BotContext, FlowField } from "../context";
 import {
   confirmPlayerKeyboard,
@@ -159,13 +159,10 @@ async function startVoucherPurchase(
     "",
     `${EMOJI.gift} <b>You're buying 1× ${product.name}</b> — a digital voucher.`,
     "",
-    `<b>Please pay ${formatPrice(created.totalAmountEtb)} to:</b>`,
+    `<b>Pay ${formatPrice(created.totalAmountEtb)} or more (extra is a tip) to:</b>`,
     `${EMOJI.geoPin} <code>${PAYMENTNUMBER}</code> — <b>${PAYMENTNAME.join(" or ")}</b>`,
     "",
-    `${EMOJI.sparkles} <b>Steps:</b>`,
-    `<b>a.</b> Open Telebirr, COOPay Ebirr, or Kaafi Ebirr`,
-    `<b>b.</b> Send the exact amount to the number above`,
-    `<b>c.</b> Reply here with your receipt URL, or a message containing the URL`,
+    `<b>Methods:</b> Telebirr, COOPay Ebirr, or Kaafi Ebirr. After paying, reply with the payment message or receipt URL.`,
     "",
     `${EMOJI.file} <b>Order ref:</b> <code>${created.reference}</code>`,
     "",
@@ -401,17 +398,14 @@ async function handleConfirm(ctx: BotContext) {
   const payText = [
     `${EMOJI.diamond} <b>Complete payment</b>`,
     "",
-    `<b>Please pay ${formatPrice(created.totalAmountEtb)} to:</b>`,
+    `<b>Pay ${formatPrice(created.totalAmountEtb)} or more (extra is a tip) to:</b>`,
     `${EMOJI.geoPin} <code>${PAYMENTNUMBER}</code> — <b>${PAYMENTNAME.join(" or ")}</b>`,
     "",
-    `${EMOJI.sparkles} <b>Steps:</b>`,
-    `<b>a.</b> Open Telebirr, COOPay Ebirr, or Kaafi Ebirr`,
-    `<b>b.</b> Send the exact amount to the number above`,
-    `<b>c.</b> Reply here with your receipt URL, or a message containing the URL`,
+    `<b>Methods:</b> Telebirr, COOPay Ebirr, or Kaafi Ebirr. After paying, reply with the payment message or receipt URL.`,
     "",
     `${EMOJI.file} <b>Order ref:</b> <code>${created.reference}</code>`,
     "",
-    `${EMOJI.info} <b>Supported:</b> Telebirr, COOPay Ebirr, or Kaafi Ebirr receipt URL. For SMS, include its receipt URL.`,
+    `${EMOJI.info} <b>Supported:</b> Telebirr, COOPay Ebirr, and Kaafi Ebirr. Paste the payment message or receipt URL.`,
   ].join("\n");
 
   const gifUrl = publicUrl("pay.gif");
@@ -539,6 +533,10 @@ async function handleReceiptInput(ctx: BotContext, text: string) {
 // ─────────────────────────────────────────────
 
 export function registerBuy(bot: Bot<BotContext>) {
+  bot.callbackQuery("payment:guide", async (ctx) => {
+    await ctx.answerCallbackQuery();
+    await ctx.reply(PAYMENT_GUIDE_TEXT);
+  });
   bot.callbackQuery("buy:confirm", handleConfirm);
 
   bot.on("message:text", async (ctx, next) => {

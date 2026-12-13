@@ -81,6 +81,7 @@ export function confirmPlayerKeyboard(): InlineKeyboard {
 
 export function paymentKeyboard(): InlineKeyboard {
   return new InlineKeyboard()
+    .text("Payment guide", "payment:guide").row()
     .text("Cancel", "nav:cancel").icon(EMOJI_ID.cancel)
     .text("Home", "nav:home").icon(EMOJI_ID.home)
     .row()
