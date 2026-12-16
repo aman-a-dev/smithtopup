@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { IconPencil } from "@tabler/icons-react";
 import {
   updateAdminOrderStatus,
   updateAdminPaymentStatus,
@@ -68,9 +67,7 @@ export function AdminStatusEditor({ type, id, status, onUpdated }: Props) {
           aria-label={`Edit ${type} status`}
           title={`Edit ${type} status`}
           disabled={busy}
-        >
-          <IconPencil className="size-3.5" />
-        </SelectTrigger>
+        />
         <SelectContent align="end">
           {statuses.map((value) => (
             <SelectItem key={value} value={value}>{format(value as never)}</SelectItem>
