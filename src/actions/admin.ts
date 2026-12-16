@@ -26,7 +26,8 @@ import type {
   ProductType,
   UserRole,
 } from "@/generated/prisma/enums";
-import type { Prisma } from "@/generated/prisma/client";
+import { Prisma } from "@/generated/prisma/client";
+import { refundedReceiptIdentifier } from "@/lib/receipt-redaction";
 import { bot } from "@/bot/bot";
 
 // ─────────────────────────────────────────────
@@ -1790,4 +1791,55 @@ export async function getShop2TopupOrders(params?: {
     8_000,
     "shop2topup orders",
   );
+}
+
+
+/** Admin-only manual status correction for an order. */
+export async function updateAdminOrderStatus(input: { orderId: string; status: OrderStatus }) {
+  await requireAdminSession();
+  const parsed = z.object({
+    orderId: z.string().min(1),
+    status: z.enum([
+      "AWAITING_PAYMENT", "PAID", "PROCESSING", "MANUAL_REVIEW", "COMPLETED",
+      "FAILED", "CANCELLED", "REFUNDED", "PARTIALLY_REFUNDED",
+    ]),
+  }).safeParse(input);
+  if (!parsed.success) return { ok: false as const, error: "Invalid order status." };
+  try {
+    await prisma.$transaction(async (tx) => {
+      const order = await tx.order.update({ where: { id: parsed.data.orderId }, data: { status: parsed.data.status }, select: { id: true } });
+      if (parsed.data.status === "REFUNDED") {
+        const payment = await tx.payment.findUnique({ where: { orderId: order.id }, select: { id: true, receiptReference: true } });
+        if (payment) await tx.payment.update({ where: { id: payment.id }, data: { receiptReference: refundedReceiptIdentifier(payment.id, payment.receiptReference), providerRaw: Prisma.DbNull } });
+      }
+    });
+    revalidatePath("/admin/orders");
+    revalidatePath("/admin/payments");
+    revalidatePath("/admin");
+    revalidatePath("/orders");
+    return { ok: true as const };
+  } catch (error) {
+    return { ok: false as const, error: errorMessage(error, "Couldn't update order status.") };
+  }
+}
+
+/** Admin-only manual status correction for a payment. */
+export async function updateAdminPaymentStatus(input: { paymentId: string; status: PaymentStatus }) {
+  await requireAdminSession();
+  const parsed = z.object({
+    paymentId: z.string().min(1),
+    status: z.enum(["PENDING", "VERIFYING", "VERIFIED", "MANUAL_REVIEW", "FAILED"]),
+  }).safeParse(input);
+  if (!parsed.success) return { ok: false as const, error: "Invalid payment status." };
+  try {
+    await prisma.payment.update({ where: { id: parsed.data.paymentId }, data: { status: parsed.data.status } });
+    revalidatePath("/admin/payments");
+    revalidatePath("/admin/orders");
+    revalidatePath("/admin");
+    revalidatePath("/payments");
+    revalidatePath("/orders");
+    return { ok: true as const };
+  } catch (error) {
+    return { ok: false as const, error: errorMessage(error, "Couldn't update payment status.") };
+  }
 }

@@ -7,7 +7,9 @@ import { getAccount, type AccountInfo } from "@/lib/shop2topup";
  * accepted. If the wallet can't cover `providerPriceUsd × quantity`, the call
  * fails with INSUFFICIENT_BALANCE *after* we may have already captured the
  * customer's ETB payment. This module lets the checkout and fulfilment paths
- * refuse early with a human message instead.
+ * route verified, low-wallet orders to manual review instead of rejecting the
+ * customer's order. The provider remains the final guard if the cached wallet
+ * changes between verification and order placement.
  *
  * Money is compared as scaled integers (micro-USD), never as floats — the API
  * contract is a six-decimal string and the SDK explicitly warns against floats.
@@ -34,7 +36,7 @@ export type BalanceFailureCode =
   | "SHOP_UNAVAILABLE";
 
 export type BalanceCheck =
-  | { ok: true; balanceUsd: string; requiredUsd: string }
+  | { ok: true; balanceUsd: string; requiredUsd: string; requiresManualReview?: boolean; shortfallUsd?: string }
   | {
     ok: false;
     code: BalanceFailureCode;
@@ -182,9 +184,8 @@ export async function ensureProviderCanCover(
 
   if (balanceMicro < requiredMicro) {
     return {
-      ok: false,
-      code: "SHOP_BALANCE_LOW",
-      error: PROVIDER_LOW_BALANCE_MESSAGE,
+      ok: true,
+      requiresManualReview: true,
       balanceUsd: fromMicroUsd(balanceMicro),
       requiredUsd: fromMicroUsd(requiredMicro),
       shortfallUsd: fromMicroUsd(requiredMicro - balanceMicro),

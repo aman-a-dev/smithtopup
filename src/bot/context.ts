@@ -7,6 +7,7 @@ export type FlowStep =
   | "browsing-products" // level 3: Products within a Category
   | "enter-player-id"
   | "confirm-player"
+  | "confirm-terms"
   | "enter-receipt";
 
 export type FlowField = {

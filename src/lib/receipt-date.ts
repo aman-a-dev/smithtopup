@@ -129,8 +129,8 @@ function tryParse(value: unknown): Date | null {
     if (ampm === "AM" && hour === 12) hour = 0;
 
     // Disambiguate M/D vs D/M: whichever part is >12 wins.
-    let a = +m[1];
-    let b = +m[2];
+    const a = +m[1];
+    const b = +m[2];
     let day: number;
     let month: number;
     if (a > 12) {
@@ -194,5 +194,12 @@ export function checkReceiptNotBefore(
       `Please complete a new payment and submit a fresh receipt.`
     );
   }
+  return null;
+}
+/** Reject receipts submitted more than 30 minutes after payment, or with future timestamps. */
+export function checkReceiptFreshness(paymentDate: Date, now: Date = new Date(), maxAgeMinutes = 30): string | null {
+  const ageMs = now.getTime() - paymentDate.getTime();
+  if (ageMs < 0) return "The receipt payment time is in the future. Please contact support.";
+  if (ageMs > maxAgeMinutes * 60_000) return `Receipts submitted more than ${maxAgeMinutes} minutes after payment are not accepted.`;
   return null;
 }

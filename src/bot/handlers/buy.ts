@@ -1,13 +1,14 @@
 import type { Bot } from "grammy";
 import prisma from "@/lib/prisma";
 import { formatPrice } from "@/lib/utils";
-import { PAYMENTNAME, PAYMENTNUMBER, PAYMENT_GUIDE_TEXT, SUPPORTLINK } from "@/lib/constants";
+import { PAYMENTNAME, PAYMENTNUMBER, PAYMENT_GUIDE_TEXT, SUPPORTLINK, CHECKOUT_TERMS } from "@/lib/constants";
 import type { BotContext, FlowField } from "../context";
 import {
   confirmPlayerKeyboard,
   paymentKeyboard,
   successKeyboard,
   navRow,
+  termsKeyboard,
 } from "../keyboards";
 import { resetFlow, setFlow } from "../session";
 import { publicUrl } from "../assets";
@@ -122,24 +123,8 @@ async function startVoucherPurchase(
     return;
   }
 
-  const created = await createAwaitingOrderBot({
-    userId: user.id,
-    productId: product.id,
-    quantity: 1,
-    requirements: {},
-  });
-
-  if (!created.ok) {
-    await safeEditOrSend(
-      ctx,
-      `${EMOJI.warning} <b>${created.error}</b>`,
-      navRow(),
-    );
-    return;
-  }
-
   setFlow(ctx, {
-    step: "enter-receipt",
+    step: "confirm-terms",
     bigCategoryId: product.category.bigCategory.id,
     bigCategoryName: product.category.bigCategory.name,
     categoryId: product.categoryId,
@@ -149,33 +134,42 @@ async function startVoucherPurchase(
     productName: product.name,
     quantity: 1,
     requirements: {},
-    pendingOrderId: created.orderId,
-    pendingOrderReference: created.reference,
-    pendingAmountEtb: created.totalAmountEtb,
   });
+  await showCheckoutTerms(ctx);
+}
 
+
+async function showCheckoutTerms(ctx: BotContext) {
+  const lines = [
+    `${EMOJI.warning} <b>${CHECKOUT_TERMS[0]} / የህግ ማሳሰቢያ</b>`,
+    ...CHECKOUT_TERMS.slice(1, -1).map((term) => `${EMOJI.info} ${escapeHtml(term)}`),
+    "",
+    `${EMOJI.check} <b>${escapeHtml(CHECKOUT_TERMS[CHECKOUT_TERMS.length - 1])}</b>`,
+  ];
+  await safeEditOrSend(ctx, lines.join("\n"), termsKeyboard());
+}
+
+function escapeHtml(value: string) {
+  return value.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]!);
+}
+
+async function createVoucherAfterTerms(ctx: BotContext, flow: NonNullable<BotContext["session"]["flow"]>) {
+  const user = ctx.state.user;
+  if (!user || !flow.productId) return;
+  const created = await createAwaitingOrderBot({ userId: user.id, productId: flow.productId, quantity: 1, requirements: {} });
+  if (!created.ok) { resetFlow(ctx); await safeEditOrSend(ctx, `${EMOJI.warning} <b>${created.error}</b>`, navRow()); return; }
+  setFlow(ctx, { ...flow, step: "enter-receipt", pendingOrderId: created.orderId, pendingOrderReference: created.reference, pendingAmountEtb: created.totalAmountEtb });
   const payText = [
-    `${EMOJI.diamond} <b>Complete payment</b>`,
-    "",
-    `${EMOJI.gift} <b>You're buying 1× ${product.name}</b> — a digital voucher.`,
-    "",
+    `${EMOJI.diamond} <b>Complete payment</b>`, "",
+    `${EMOJI.gift} <b>You're buying 1× ${escapeHtml(flow.productName ?? "voucher")}</b> — a digital voucher.`, "",
     `<b>Pay ${formatPrice(created.totalAmountEtb)} or more (extra is a tip) to:</b>`,
-    `${EMOJI.geoPin} <code>${PAYMENTNUMBER}</code> — <b>${PAYMENTNAME.join(" or ")}</b>`,
-    "",
-    `<b>Methods:</b> Telebirr, COOPay Ebirr, or Kaafi Ebirr. After paying, reply with the payment message or receipt URL.`,
-    "",
-    `${EMOJI.file} <b>Order ref:</b> <code>${created.reference}</code>`,
-    "",
+    `${EMOJI.geoPin} <code>${PAYMENTNUMBER}</code> — <b>${PAYMENTNAME.join(" or ")}</b>`, "",
+    `<b>Methods:</b> Telebirr, COOPay Ebirr, or Kaafi Ebirr. After paying, reply with the payment message or receipt URL.`, "",
+    `${EMOJI.file} <b>Order ref:</b> <code>${created.reference}</code>`, "",
     `${EMOJI.info} <b>You'll receive your voucher code as soon as payment is verified.</b>`,
   ].join("\n");
-
   const gifUrl = publicUrl("pay.gif");
-  await safeEditOrSend(
-    ctx,
-    payText,
-    paymentKeyboard(),
-    gifUrl ? { type: "animation", url: gifUrl } : undefined,
-  );
+  await safeEditOrSend(ctx, payText, paymentKeyboard(), gifUrl ? { type: "animation", url: gifUrl } : undefined);
 }
 
 // ─────────────────────────────────────────────
@@ -340,7 +334,7 @@ async function handleConfirm(ctx: BotContext) {
   const flow = ctx.session.flow;
 
   // 🔴 Bug fix #4: was "Category not found"
-  if (!flow || flow.step !== "confirm-player") {
+  if (!flow || (flow.step !== "confirm-player" && flow.step !== "confirm-terms")) {
     await ctx.answerCallbackQuery().catch(() => null);
     await safeEditOrSend(
       ctx,
@@ -361,6 +355,11 @@ async function handleConfirm(ctx: BotContext) {
   }
 
   await ctx.answerCallbackQuery().catch(() => null);
+  if (flow.step === "confirm-player") {
+    setFlow(ctx, { ...flow, step: "confirm-terms" });
+    await showCheckoutTerms(ctx);
+    return;
+  }
 
   // 🛡 Bug fix #5 (double-tap guard): flip the step BEFORE the async
   // create so a second tap sees step !== "confirm-player" and bails at
@@ -538,6 +537,19 @@ export function registerBuy(bot: Bot<BotContext>) {
     await ctx.reply(PAYMENT_GUIDE_TEXT);
   });
   bot.callbackQuery("buy:confirm", handleConfirm);
+  bot.callbackQuery("terms:accept", async (ctx) => {
+    const flow = ctx.session.flow;
+    await ctx.answerCallbackQuery().catch(() => null);
+    if (!flow || flow.step !== "confirm-terms") { await safeEditOrSend(ctx, `${EMOJI.warning} <b>This session has expired.</b>`, navRow()); return; }
+    const type = flow.productId ? await prisma.product.findUnique({ where: { id: flow.productId }, select: { productType: true } }) : null;
+    if (type?.productType === "VOUCHER") { await createVoucherAfterTerms(ctx, flow); return; }
+    await handleConfirm(ctx);
+  });
+  bot.callbackQuery("terms:cancel", async (ctx) => {
+    await ctx.answerCallbackQuery().catch(() => null);
+    resetFlow(ctx);
+    await safeEditOrSend(ctx, `${EMOJI.cross} <b>Checkout cancelled. No order was placed.</b>`, navRow());
+  });
 
   bot.on("message:text", async (ctx, next) => {
     const text = ctx.message.text;

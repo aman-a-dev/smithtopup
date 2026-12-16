@@ -8,6 +8,7 @@ import {
   type AdminOrderItem,
 } from "@/actions/admin";
 import { OrderDetailsDialog } from "@/components/admin/order-details-dialog";
+import { AdminStatusEditor } from "@/components/admin/status-editor";
 import { CopyValue } from "@/components/admin/copy-value";
 import { RelationDialog } from "@/components/admin/relation-dialog";
 import { DeleteButton } from "@/components/admin/delete-button";
@@ -174,7 +175,12 @@ export default function AdminOrdersPage() {
                     <TableCell className="font-mono text-[10px] text-muted-foreground"><span className="inline-flex items-center gap-1">{order.id.slice(-8)}<CopyValue value={order.id} label="Copy order ID" /></span></TableCell>
                     <TableCell className="font-mono text-xs font-medium">{order.reference}</TableCell>
                     <TableCell className="font-mono text-[10px] text-muted-foreground"><span className="inline-flex items-center gap-1">{order.userId.slice(-8)}<CopyValue value={order.userId} label="Copy user ID" /></span></TableCell>
-                    <TableCell><OrderStatusBadge status={order.status} /></TableCell>
+                    <TableCell>
+                      <div className="inline-flex items-center gap-1">
+                        <OrderStatusBadge status={order.status} />
+                        <AdminStatusEditor type="order" id={order.id} status={order.status} onUpdated={() => void load()} />
+                      </div>
+                    </TableCell>
                     <TableCell className="text-right font-medium tabular-nums">{formatPrice(order.totalAmountEtb)}</TableCell>
                     <TableCell className="whitespace-nowrap text-xs text-muted-foreground">{new Date(order.createdAt).toLocaleString()}</TableCell>
                     <TableCell className="whitespace-nowrap text-xs text-muted-foreground">{new Date(order.updatedAt).toLocaleString()}</TableCell>

@@ -18,6 +18,7 @@ import { extractReceiptUrlFromInput, matchesAllowedReceiverName } from "@/lib/re
 import {
   extractReceiptDate,
   checkReceiptNotBefore,
+  checkReceiptFreshness,
 } from "@/lib/receipt-date";
 import {
   validatePlayer,
@@ -29,6 +30,8 @@ import {
   PROVIDER_LOW_BALANCE_MESSAGE,
 } from "@/lib/provider-balance";
 import { PAYMENTNAME, PAYMENTNUMBER } from "@/lib/constants";
+import { refundedReceiptIdentifier } from "@/lib/receipt-redaction";
+import { Prisma } from "@/generated/prisma/client";
 
 // ─────────────────────────────────────────────
 // Shared helpers
@@ -670,6 +673,10 @@ export async function submitReceiptAndFulfill(
   if (order.status !== "AWAITING_PAYMENT") {
     return { ok: false, error: "This order is no longer awaiting payment." };
   }
+  if (Date.now() - order.createdAt.getTime() > 15 * 60_000) {
+    await prisma.order.updateMany({ where: { id: order.id, status: "AWAITING_PAYMENT" }, data: { status: "CANCELLED" } });
+    return { ok: false, error: "This order expired after 15 minutes. Please create a new order." };
+  }
   if (order.items.length !== 1) {
     return {
       ok: false,
@@ -716,6 +723,7 @@ export async function submitReceiptAndFulfill(
   if (!balance.ok) {
     return { ok: false, code: balance.code, error: balance.error };
   }
+  const requiresManualReview = balance.requiresManualReview === true;
   // ── Extract the receipt ──
   const extracted = extractReceiptUrlFromInput(receiptInput);
   if (!extracted) {
@@ -854,6 +862,8 @@ export async function submitReceiptAndFulfill(
   if (dateError) {
     return { ok: false, code: "RECEIPT_TOO_OLD", error: dateError };
   }
+  const freshnessError = checkReceiptFreshness(dateCheck.date);
+  if (freshnessError) return { ok: false, code: "RECEIPT_TOO_OLD", error: freshnessError };
   // ── STEP: Persist payment + mark order PAID atomically ──
   try {
     await prisma.$transaction([
@@ -864,7 +874,7 @@ export async function submitReceiptAndFulfill(
           receiptReference: extracted.reference,
           status: "VERIFIED",
           verifiedAt: new Date(),
-          providerRaw: success.receipt as unknown as object,
+          // Do not persist the full receipt/SMS payload. A minimal verified record is enough.
         },
       }),
       prisma.order.update({
@@ -879,6 +889,28 @@ export async function submitReceiptAndFulfill(
       return { ok: false, error: "This receipt has already been used." };
     }
     return { ok: false, error: "Couldn't save payment. Please try again." };
+  }
+
+  if (requiresManualReview) {
+    await prisma.$transaction([
+      prisma.order.update({ where: { id: orderIdLocal }, data: { status: "MANUAL_REVIEW" } }),
+      prisma.orderItem.update({
+        where: { id: item.id },
+        data: {
+          providerResponse: {
+            manualReview: true,
+            reason: "Shop2Topup wallet balance is below the required amount.",
+            balanceUsd: balance.balanceUsd,
+            requiredUsd: balance.requiredUsd,
+            at: new Date().toISOString(),
+          },
+        },
+      }),
+    ]);
+    revalidatePath("/orders");
+    revalidatePath("/payments");
+    revalidatePath("/admin/orders");
+    return { ok: true, orderId: orderIdLocal, reference: orderRefLocal, warning: "REVIEW" };
   }
 
   // ── STEP: Submit to shop2topup ──
@@ -946,6 +978,16 @@ export async function submitReceiptAndFulfill(
         where: { id: orderIdLocal },
         data: { status: "REFUNDED" },
       });
+      const payment = await prisma.payment.findUnique({ where: { orderId: orderIdLocal }, select: { id: true, receiptReference: true } });
+      if (payment) {
+        await prisma.payment.update({
+          where: { id: payment.id },
+          data: {
+            receiptReference: refundedReceiptIdentifier(payment.id, payment.receiptReference),
+            providerRaw: Prisma.DbNull,
+          },
+        });
+      }
     } else if (providerStatus === "partial") {
       await prisma.orderItem.update({
         where: { id: item.id },

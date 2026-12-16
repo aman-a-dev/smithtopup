@@ -1,4 +1,5 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { refundedReceiptIdentifier } from "@/lib/receipt-redaction";
 import { Prisma } from "@/generated/prisma/client";
 import { bot } from "@/bot/bot";
 import prisma from "@/lib/prisma";
@@ -205,6 +206,13 @@ export async function POST(request: Request): Promise<Response> {
         data: { status: orderStatus },
         select: { reference: true, status: true },
       });
+      if (orderStatus === "REFUNDED") {
+        const payment = await tx.payment.findUnique({ where: { orderId: item.orderId }, select: { id: true, receiptReference: true } });
+        if (payment) await tx.payment.update({
+          where: { id: payment.id },
+          data: { receiptReference: refundedReceiptIdentifier(payment.id, payment.receiptReference), providerRaw: Prisma.DbNull },
+        });
+      }
 
       await tx.webhookEvent.update({
         where: { dedupeKey },

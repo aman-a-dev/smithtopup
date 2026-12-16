@@ -32,6 +32,19 @@ export const PAYMENT_GUIDE_TEXT = [
   `Kaafi Ebirr: https://receipt.ebirr.com/kaafimf/<receipt-text>`,
 ].join("\n");
 
+export const CHECKOUT_TERMS = [
+  "Legal Warning / የህግ ማሳሰቢያ",
+  "By paying, you confirm you are 18+ and agree to our Terms.",
+  "ክፍያ ሲፈጽሙ ዕድሜዎ 18+ መሆኑን እና በደንቡ መስማማትዎን ያረጋግጣሉ።",
+  "After payment, send the complete SMS message you receive from Telebirr (127) here to receive your order promptly.",
+  "This order will expire in 15 minutes.",
+  "We do not issue refunds for money sent by mistake or knowingly. Please check carefully before paying.",
+  "After paying, send the receipt promptly. Receipts submitted more than 30 minutes after payment are not accepted.",
+  "Pay the exact amount to the account shown above.",
+  "Fake receipts are not accepted.",
+  "I confirm I am 18+ and agree to these Terms / ዕድሜዬ 18+ ነው እና በደንቡ እስማማለሁ",
+] as const;
+
 export const SUPPORTLINK = "https://t.me/Smithdshop1"
 export const CHANNELLINK = "https://t.me/ethiosmith"
 export const GROUPLINK = "https://t.me/ETHIOSMITH1"

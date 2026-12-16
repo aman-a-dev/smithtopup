@@ -18,13 +18,17 @@ import { PaymentGuide } from "@/components/blocks/payment-guide";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { Separator } from "@/components/ui/separator";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
+} from "@/components/ui/dialog";
 import { toast } from "@/components/ui/toast";
 import {
   createPendingOrder,
   submitReceiptAndFulfill,
   type DeliveredVoucher,
 } from "@/actions/user";
-import { PAYMENTNAME, PAYMENTNUMBER } from "@/lib/constants";
+import { CHECKOUT_TERMS, PAYMENTNAME, PAYMENTNUMBER } from "@/lib/constants";
 import { extractReceiptUrlFromInput, receiptProviderLabel } from "@/lib/receipt-url";
 import { formatPrice, type Serialized } from "@/lib/utils";
 import type { ProductModel } from "@/generated/prisma/models";
@@ -101,6 +105,8 @@ export function Checkout({ product, verified, onSuccess }: CheckoutProps) {
   const [error, setError] = useState<string | null>(null);
   const [errorCode, setErrorCode] = useState<string | undefined>(undefined);
   const [isPending, startTransition] = useTransition();
+  const [termsDialogOpen, setTermsDialogOpen] = useState(false);
+  const [termsAccepted, setTermsAccepted] = useState(false);
 
   const detectedReceipt = extractReceiptUrlFromInput(receiptInput);
 
@@ -119,33 +125,33 @@ export function Checkout({ product, verified, onSuccess }: CheckoutProps) {
     e.preventDefault();
     setError(null);
     setErrorCode(undefined);
-
     if (!pendingOrder) {
       setError("Order is not ready yet. Please wait.");
       return;
     }
     if (!receiptInput.trim()) {
-      setError(
-        "Paste a receipt URL or a message containing the receipt URL.",
-      );
+      setError("Paste a receipt URL or a message containing the receipt URL.");
       return;
     }
+    setTermsAccepted(false);
+    setTermsDialogOpen(true);
+  }
 
+  function confirmTermsAndSubmit() {
+    if (!termsAccepted || !pendingOrder) return;
+    setTermsDialogOpen(false);
     startTransition(async () => {
       const loadingToastId = toast.add({
         type: "loading",
         title: "Verifying receipt",
-        description:
-          "This can take up to 30 seconds — please don't close the drawer.",
+        description: "This can take up to 30 seconds — please don't close the drawer.",
         timeout: 0,
       });
-
       try {
         const result = await submitReceiptAndFulfill({
           orderId: pendingOrder.orderId,
           receiptInput: receiptInput.trim(),
         });
-
         if (!result.ok) {
           const isPendingResult = result.code === "PENDING";
           setError(result.error);
@@ -157,13 +163,11 @@ export function Checkout({ product, verified, onSuccess }: CheckoutProps) {
           });
           return;
         }
-
         toast.add({
           type: "success",
           title: "Order placed",
           description: `Reference ${result.reference.slice(-8).toUpperCase()}`,
         });
-
         onSuccess({
           orderId: result.orderId,
           reference: result.reference,
@@ -363,6 +367,25 @@ export function Checkout({ product, verified, onSuccess }: CheckoutProps) {
         <IconShieldCheck className="mr-1 inline size-3" />
         Verified securely via the detected payment provider
       </p>
+      <Dialog open={termsDialogOpen} onOpenChange={(open) => { setTermsDialogOpen(open); if (!open) setTermsAccepted(false); }}>
+        <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{CHECKOUT_TERMS[0]} / የህግ ማሳሰቢያ</DialogTitle>
+            <DialogDescription>Please read and accept all terms before submitting your receipt.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3 text-sm">
+            {CHECKOUT_TERMS.slice(1).map((term, index) => <p key={index}>{term}</p>)}
+          </div>
+          <label className="flex cursor-pointer items-start gap-3 rounded-md border p-3 text-sm">
+            <Checkbox checked={termsAccepted} onCheckedChange={(checked) => setTermsAccepted(checked === true)} />
+            <span>{CHECKOUT_TERMS[CHECKOUT_TERMS.length - 1]}</span>
+          </label>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => { setTermsAccepted(false); setTermsDialogOpen(false); }}>Cancel</Button>
+            <Button type="button" disabled={!termsAccepted || isPending} onClick={confirmTermsAndSubmit}>Agree &amp; Verify / Place Order</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </form>
   );
 }

@@ -99,3 +99,8 @@ export function failureKeyboard(): InlineKeyboard {
     .text("Support", "menu:support").icon(EMOJI_ID.support)
     .text("Home", "nav:home").icon(EMOJI_ID.home);
 }
+export function termsKeyboard(): InlineKeyboard {
+  return new InlineKeyboard()
+    .text("Agree & continue", "terms:accept").icon(EMOJI_ID.confirm)
+    .text("Cancel", "terms:cancel").icon(EMOJI_ID.cancel);
+}

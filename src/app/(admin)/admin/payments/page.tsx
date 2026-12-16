@@ -10,6 +10,7 @@ import {
   type PaymentStatusCounts,
 } from "@/actions/admin";
 import { PaymentDetailsDialog } from "@/components/admin/payment-details-dialog";
+import { AdminStatusEditor } from "@/components/admin/status-editor";
 import { CopyValue } from "@/components/admin/copy-value";
 import { RelationDialog } from "@/components/admin/relation-dialog";
 import { DeleteButton } from "@/components/admin/delete-button";
@@ -200,7 +201,12 @@ export default function AdminPaymentsPage() {
                     <TableCell className="font-mono text-xs font-medium">{p.receiptReference}</TableCell>
                     <TableCell className="font-mono text-[10px] text-muted-foreground"><span className="inline-flex items-center gap-1">{p.order.id.slice(-8)}<CopyValue value={p.order.id} label="Copy order ID" /></span></TableCell>
                     <TableCell className="text-right font-medium tabular-nums">{formatPrice(p.amountEtb)}</TableCell>
-                    <TableCell><PaymentStatusBadge status={p.status} /></TableCell>
+                    <TableCell>
+                      <div className="inline-flex items-center gap-1">
+                        <PaymentStatusBadge status={p.status} />
+                        <AdminStatusEditor type="payment" id={p.id} status={p.status} onUpdated={reloadAll} />
+                      </div>
+                    </TableCell>
                     <TableCell className="text-right tabular-nums">{p.verificationAttempts}</TableCell>
                     <TableCell className="whitespace-nowrap text-xs text-muted-foreground">{p.verifiedAt ? new Date(p.verifiedAt).toLocaleString() : "—"}</TableCell>
                     <TableCell className="max-w-40 truncate text-xs text-muted-foreground">{p.failureReason ?? "—"}</TableCell>
