@@ -6,6 +6,8 @@ import {
   updateBigCategory,
   updateCategory,
   updateProduct,
+  deleteBigCategory,
+  deleteCategory,
   type AdminBigCategory,
   type AdminCategory,
   type AdminProduct,
@@ -34,6 +36,7 @@ import {
   IconPencil,
   IconRefresh,
   IconSearch,
+  IconTrash,
 } from "@tabler/icons-react";
 import { cn, formatPrice } from "@/lib/utils";
 
@@ -279,6 +282,22 @@ export function CatalogTree() {
     } finally {
       markSaving(cat.id, false);
     }
+  };
+
+  const handleDelete = async (kind: "category" | "bigCategory", id: string, name: string) => {
+    const description = kind === "bigCategory"
+      ? `Delete ${name} and all child categories, products, and requirement fields? Products with order history are protected.`
+      : `Delete ${name}, its products, and requirement fields? Products with order history are protected.`;
+    if (!window.confirm(description)) return;
+    markSaving(id, true);
+    try {
+      const result = kind === "bigCategory" ? await deleteBigCategory({ id }) : await deleteCategory({ id });
+      if (!result.ok) throw new Error(result.error);
+      toast.add({ title: "Catalog entry deleted", description: name, type: "success" });
+      await load();
+    } catch (err) {
+      toast.add({ title: "Couldn't delete", description: err instanceof Error ? err.message : "Something went wrong.", type: "error" });
+    } finally { markSaving(id, false); }
   };
 
   // ── Product isActive toggle ───────────────────────────────────────────
@@ -570,6 +589,9 @@ export function CatalogTree() {
                     onToggle={(next) => void handleBCPatch(bc, { isActive: next })}
                     entityName={bc.name}
                   />
+                  <Button variant="ghost" size="icon-sm" disabled={bcSaving} onClick={() => void handleDelete("bigCategory", bc.id, bc.name)} aria-label={`Delete ${bc.name}`}>
+                    <IconTrash className="size-4 text-destructive" />
+                  </Button>
                 </div>
 
                 {/* ── Categories ── */}
@@ -677,6 +699,9 @@ export function CatalogTree() {
                                 }
                                 entityName={cat.name}
                               />
+                              <Button variant="ghost" size="icon-sm" disabled={catSaving} onClick={() => void handleDelete("category", cat.id, cat.name)} aria-label={`Delete ${cat.name}`}>
+                                <IconTrash className="size-4 text-destructive" />
+                              </Button>
                             </div>
 
                             {/* ── Products ── */}

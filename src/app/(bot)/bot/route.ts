@@ -12,11 +12,9 @@ export async function POST(req: Request): Promise<Response> {
   }
 
   const secret = process.env.TELEGRAM_WEBHOOK_SECRET;
-  if (secret) {
-    const provided = req.headers.get("x-telegram-bot-api-secret-token");
-    if (provided !== secret) {
-      return new Response("Unauthorized", { status: 401 });
-    }
+  const provided = req.headers.get("x-telegram-bot-api-secret-token");
+  if (!secret || provided !== secret) {
+    return new Response("Unauthorized", { status: 401 });
   }
 
   try {

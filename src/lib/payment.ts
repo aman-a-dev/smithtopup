@@ -64,13 +64,19 @@ function determineRetryable(httpStatus: number, code: string): boolean {
 }
 
 async function parseLinksEtError(res: Response): Promise<LinksEtError> {
-  let body: any = {};
+  let body: Record<string, unknown> = {};
   try {
-    body = await res.json();
+    const parsed: unknown = await res.json();
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      body = parsed as Record<string, unknown>;
+    }
   } catch {
     /* non-JSON body */
   }
-  const err = body?.error ?? {};
+  const rawError = body.error;
+  const err = rawError && typeof rawError === "object" && !Array.isArray(rawError)
+    ? rawError as Record<string, unknown>
+    : {};
   const code = String(err.code || "");
   const message = String(err.message || `HTTP ${res.status}`);
   const retryAfterHeader = res.headers.get("Retry-After");
@@ -82,9 +88,9 @@ async function parseLinksEtError(res: Response): Promise<LinksEtError> {
     httpStatus: res.status,
     retryable: determineRetryable(res.status, code),
     retryAfter,
-    detected: err.detected,
-    used: err.used,
-    cap: err.cap,
+    detected: typeof err.detected === "string" ? err.detected : undefined,
+    used: typeof err.used === "number" ? err.used : undefined,
+    cap: typeof err.cap === "number" ? err.cap : undefined,
   });
 }
 
@@ -274,9 +280,17 @@ export async function verifyReceipt(
 export async function getVerificationStatus(
   requestIdOrStatusUrl: string,
 ): Promise<VerificationStatusResponse> {
-  const path = requestIdOrStatusUrl.startsWith("http")
-    ? requestIdOrStatusUrl
-    : `${BASE_URL}/api/verify/${requestIdOrStatusUrl}`;
+  let path: string;
+  if (/^https?:\/\//i.test(requestIdOrStatusUrl)) {
+    const supplied = new URL(requestIdOrStatusUrl);
+    if (supplied.origin !== BASE_URL || !supplied.pathname.startsWith("/api/verify/")) {
+      throw new Error("Untrusted links.et status URL");
+    }
+    path = supplied.toString();
+  } else {
+    if (!/^[A-Za-z0-9_-]+$/.test(requestIdOrStatusUrl)) throw new Error("Invalid verification request ID");
+    path = `${BASE_URL}/api/verify/${requestIdOrStatusUrl}`;
+  }
 
   const res = await fetch(path, { headers: getHeaders() });
   if (!res.ok) throw await parseLinksEtError(res);

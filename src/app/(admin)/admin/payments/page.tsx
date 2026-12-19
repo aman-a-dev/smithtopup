@@ -1,5 +1,7 @@
 "use client";
 
+import Image from "next/image";
+
 import { useCallback, useEffect, useState } from "react";
 import {
   getAllPayments,
@@ -184,6 +186,7 @@ export default function AdminPaymentsPage() {
                   <TableHead>receiptReference</TableHead>
                   <TableHead>orderId</TableHead>
                   <TableHead className="text-right">amountEtb</TableHead>
+                  <TableHead>paymentProvider</TableHead>
                   <TableHead>status</TableHead>
                   <TableHead className="text-right">verificationAttempts</TableHead>
                   <TableHead>verifiedAt</TableHead>
@@ -201,6 +204,12 @@ export default function AdminPaymentsPage() {
                     <TableCell className="font-mono text-xs font-medium">{p.receiptReference}</TableCell>
                     <TableCell className="font-mono text-[10px] text-muted-foreground"><span className="inline-flex items-center gap-1">{p.order.id.slice(-8)}<CopyValue value={p.order.id} label="Copy order ID" /></span></TableCell>
                     <TableCell className="text-right font-medium tabular-nums">{formatPrice(p.amountEtb)}</TableCell>
+                    <TableCell>
+                      <span className="inline-flex items-center gap-2 whitespace-nowrap text-xs">
+                        <Image width={20} height={20} className="size-5 rounded object-contain" alt="" src={p.paymentProvider === "TELEBIRR" ? "/telebirr.png" : p.paymentProvider === "KAAFIBIRR" ? "/kaafi.png" : "/coopay.png"} />
+                        {p.paymentProvider}
+                      </span>
+                    </TableCell>
                     <TableCell>
                       <div className="inline-flex items-center gap-1">
                         <PaymentStatusBadge status={p.status} />

@@ -77,9 +77,10 @@ function parseAsAddis(
   minute: number,
   second: number,
 ): Date {
-  return new Date(
-    Date.UTC(year, month - 1, day, hour - ADDIS_OFFSET_HOURS, minute, second),
-  );
+  if (month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59 || second > 59) return new Date(NaN);
+  const local = new Date(Date.UTC(year, month - 1, day, hour, minute, second));
+  if (local.getUTCFullYear() !== year || local.getUTCMonth() !== month - 1 || local.getUTCDate() !== day) return new Date(NaN);
+  return new Date(local.getTime() - ADDIS_OFFSET_HOURS * 60 * 60 * 1000);
 }
 
 /** Try to parse one value into a UTC Date. Returns null on failure. */
@@ -104,12 +105,23 @@ function tryParse(value: unknown): Date | null {
       s,
     )
   ) {
+    const parts = s.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})/);
+    if (!parts) return null;
+    const calendarCheck = parseAsAddis(+parts[1], +parts[2], +parts[3], +parts[4], +parts[5], +parts[6]);
+    if (!Number.isFinite(calendarCheck.getTime())) return null;
     const d = new Date(s);
     return Number.isFinite(d.getTime()) ? d : null;
   }
 
+  // Ebirr timestamps include an explicit UTC+3 offset and optional EAT label.
+  let m = s.match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})\s+\+0300(?:\s+EAT)?$/i);
+  if (m) {
+    const local = parseAsAddis(+m[1], +m[2], +m[3], +m[4], +m[5], +m[6]);
+    return Number.isFinite(local.getTime()) ? local : null;
+  }
+
   // 2) "YYYY-MM-DD HH:MM:SS" or "YYYY-MM-DDTHH:MM:SS" (no TZ → Addis)
-  let m = s.match(
+  m = s.match(
     /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})$/,
   );
   if (m) return parseAsAddis(+m[1], +m[2], +m[3], +m[4], +m[5], +m[6]);

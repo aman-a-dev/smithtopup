@@ -25,6 +25,7 @@ import { getStatus as getLinksEtStatus } from "@/lib/payment";
 import type {
   OrderStatus,
   PaymentStatus,
+  PaymentProvider,
   ProductType,
   UserRole,
 } from "@/generated/prisma/enums";
@@ -794,6 +795,7 @@ export interface AdminPayment {
   id: string;
   amountEtb: number;
   status: PaymentStatus;
+  paymentProvider: PaymentProvider;
   receiptReference: string;
   verificationAttempts: number;
   verifiedAt: string | null;
@@ -897,6 +899,7 @@ export async function getAllPayments(
         id: true,
         amountEtb: true,
         status: true,
+        paymentProvider: true,
         receiptReference: true,
         verificationAttempts: true,
         verifiedAt: true,
@@ -942,6 +945,7 @@ export async function getPaymentDetails(
       id: true,
       amountEtb: true,
       status: true,
+      paymentProvider: true,
       receiptReference: true,
       verificationAttempts: true,
       verifiedAt: true,
@@ -1118,6 +1122,55 @@ export async function rejectPaymentManually(
 // ─────────────────────────────────────────────
 // Catalog mutations
 // ─────────────────────────────────────────────
+
+const catalogDeleteSchema = z.object({ id: z.string().min(1) });
+
+export async function deleteCategory(input: { id: string }) {
+  await requireAdminSession();
+  const parsed = catalogDeleteSchema.safeParse(input);
+  if (!parsed.success) return { ok: false as const, error: "Invalid category." };
+  try {
+    await prisma.$transaction(async (tx) => {
+      const category = await tx.category.findUnique({ where: { id: parsed.data.id }, select: { id: true } });
+      if (!category) throw new Error("Category not found.");
+      const products = await tx.product.findMany({ where: { categoryId: category.id }, select: { id: true } });
+      const productIds = products.map((product) => product.id);
+      const historical = productIds.length ? await tx.orderItem.count({ where: { productId: { in: productIds } } }) : 0;
+      if (historical) throw new Error("Cannot delete this category because its products have order history. Deactivate it instead.");
+      await tx.favourite.deleteMany({ where: { productId: { in: productIds } } });
+      await tx.productPriceHistory.deleteMany({ where: { productId: { in: productIds } } });
+      await tx.product.deleteMany({ where: { categoryId: category.id } });
+      await tx.requirementField.deleteMany({ where: { categoryId: category.id } });
+      await tx.category.delete({ where: { id: category.id } });
+    });
+    revalidatePath("/admin/catalog"); revalidatePath("/");
+    return { ok: true as const };
+  } catch (error) { return { ok: false as const, error: errorMessage(error, "Couldn't delete category.") }; }
+}
+
+export async function deleteBigCategory(input: { id: string }) {
+  await requireAdminSession();
+  const parsed = catalogDeleteSchema.safeParse(input);
+  if (!parsed.success) return { ok: false as const, error: "Invalid big category." };
+  try {
+    await prisma.$transaction(async (tx) => {
+      const categories = await tx.category.findMany({ where: { bigCategoryId: parsed.data.id }, select: { id: true } });
+      const categoryIds = categories.map((category) => category.id);
+      const products = categoryIds.length ? await tx.product.findMany({ where: { categoryId: { in: categoryIds } }, select: { id: true } }) : [];
+      const productIds = products.map((product) => product.id);
+      const historical = productIds.length ? await tx.orderItem.count({ where: { productId: { in: productIds } } }) : 0;
+      if (historical) throw new Error("Cannot delete this big category because its products have order history. Deactivate it instead.");
+      await tx.favourite.deleteMany({ where: { productId: { in: productIds } } });
+      await tx.productPriceHistory.deleteMany({ where: { productId: { in: productIds } } });
+      await tx.product.deleteMany({ where: { categoryId: { in: categoryIds } } });
+      await tx.requirementField.deleteMany({ where: { categoryId: { in: categoryIds } } });
+      await tx.category.deleteMany({ where: { bigCategoryId: parsed.data.id } });
+      await tx.bigCategory.delete({ where: { id: parsed.data.id } });
+    });
+    revalidatePath("/admin/catalog"); revalidatePath("/");
+    return { ok: true as const };
+  } catch (error) { return { ok: false as const, error: errorMessage(error, "Couldn't delete big category.") }; }
+}
 
 const updateBigCategorySchema = z.object({
   id: z.string().min(1),
