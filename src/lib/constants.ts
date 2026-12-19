@@ -1,7 +1,8 @@
 
 
 export const PAYMENTNUMBER = "0968783613"
-export const PAYMENTNAME = ["MEKI MOHAMMED NURU", "SMITH ESMAEL YARED"] as const
+export const PAYMENTNAME = ["MEKI MOHAMMED NURU", "Meki Mohammed Nure", "SMITH ESMAEL YARED"] as const
+
 // export const PAYMENTNUMBER = "0902991919"
 // export const PAYMENTNAME = ["AMANUEL ANTENEH GASHU"] as const
 
