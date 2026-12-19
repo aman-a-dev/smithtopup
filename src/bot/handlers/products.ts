@@ -144,8 +144,10 @@ export async function showBigCategory(
     .text("Cancel", "nav:cancel").icon(EMOJI_ID.cancel)
     .text("Home", "nav:home").icon(EMOJI_ID.home);
 
+  const iconEmoji = bc.emojiId ? `<tg-emoji emoji-id=${bc.emojiId}>${bc.icon}</tg-emoji>` : bc.icon
+
   const lines = [
-    `${EMOJI.box} <b>${bc.name}</b>`,
+    `${iconEmoji} <b>${bc.name}</b>`,
     bc.description ?? null,
     "",
     `${EMOJI.folder} <b>Choose a category:</b>`,
@@ -226,8 +228,10 @@ export async function showCategoryProducts(
     totalPages,
   );
 
+  const iconEmoji = category.emojiId ? `<tg-emoji emoji-id=${category.emojiId}>${category.icon}</tg-emoji>` : category.icon
+
   const lines = [
-    `${EMOJI.box} <b>${category.name}</b>`,
+    `${iconEmoji} <b>${category.name}</b>`,
     `${EMOJI.folder} <i>${category.bigCategory.name}</i>`,
     "",
     `${EMOJI.sparkles} <b>Page ${current}/${totalPages} · ${all.length} products</b>`,
