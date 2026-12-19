@@ -5,6 +5,7 @@ import { PrismaSessionStorage } from "./session";
 import { resolveBotUser } from "./handlers/middleware";
 import { registerCommands } from "./handlers/commands";
 import { registerNav } from "./handlers/nav";
+import { registerHelpAndReferrals } from "./handlers/help-referrals";
 import { registerProducts } from "./handlers/products";
 import { registerBuy } from "./handlers/buy";
 import { registerOrders } from "./handlers/orders";
@@ -29,13 +30,14 @@ function buildBot(): Bot<BotContext> {
   bot.use(resolveBotUser);   // ← once only
 
   // Registration order matters:
-  //   1. Commands (/start, /menu, /cancel, /help, /support, /profile)
+  //   1. Commands (/start, /menu, /cancel, /support, /profile)
   //   2. Reply-keyboard `hears` + main-menu inline callbacks + nav:*
   //   3. Feature-specific callbacks (bc:, cat:, prod:, buy:confirm, order:view, fav:remove)
   //   4. Flow text dispatcher (receipt/player-id)
   //   5. Fallback (answers any unmatched callback, replies to unmatched text)
   registerCommands(bot);
   registerNav(bot);
+  registerHelpAndReferrals(bot);
   registerProducts(bot);
   registerBuy(bot);
   registerOrders(bot);

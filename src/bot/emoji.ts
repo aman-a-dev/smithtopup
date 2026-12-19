@@ -93,6 +93,8 @@ export const EMOJI_ID = {
   payments: "5990147899403539264", // 💰 money (Taj)
   profile: "5870994129244131212", // 👤 profile
   support: "6039422865189638057", // 📢 megaphone
+  howToUse: "5258503720928288433", // ℹ️ info
+  referrals: "5870772616305839506", // 👥 people
   // Navigation
   back: "5877536313623711363", // ⬅️
   cancel: "5258226313285607065", // ❌

@@ -1,12 +1,14 @@
 "use server";
 
 import prisma from "@/lib/prisma";
+import { randomUUID } from "node:crypto";
 import { requireAdmin } from "@/lib/auth/get-user";
 import { serializeDecimals } from "@/lib/utils";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import {
   getAccount,
+  createOrder as createShopOrder,
   getBigCategories,
   getCategories,
   getSubCategories,
@@ -28,6 +30,7 @@ import type {
 } from "@/generated/prisma/enums";
 import { Prisma } from "@/generated/prisma/client";
 import { refundedReceiptIdentifier } from "@/lib/receipt-redaction";
+import { ensureProviderCanCover, invalidateProviderBalanceCache } from "@/lib/provider-balance";
 import { bot } from "@/bot/bot";
 
 // ─────────────────────────────────────────────
@@ -520,6 +523,261 @@ export async function getAllOrders(
   };
 }
 
+const retryShopOrderSchema = z.object({ orderId: z.string().min(1) });
+
+/**
+ * Retry provider fulfillment for one paid order after an admin confirms the
+ * action. Only failed/manual-review/refunded orders with a verified payment
+ * and one safe-to-retry item are accepted. An atomic status transition blocks
+ * duplicate admin clicks while the external request is in flight.
+ */
+export async function retryShop2TopupOrder(input: { orderId: string }) {
+  await requireAdminSession();
+
+  const parsed = retryShopOrderSchema.safeParse(input);
+  if (!parsed.success) return { ok: false as const, error: "Invalid order." };
+
+  const order = await prisma.order.findUnique({
+    where: { id: parsed.data.orderId },
+    include: {
+      payment: true,
+      items: {
+        include: { product: true, subTransactions: true, vouchers: true },
+      },
+    },
+  });
+  if (!order) return { ok: false as const, error: "Order not found." };
+  if (!["MANUAL_REVIEW", "FAILED", "REFUNDED"].includes(order.status)) {
+    return { ok: false as const, error: "This order is not in a retryable state." };
+  }
+  if (order.payment?.status !== "VERIFIED") {
+    return { ok: false as const, error: "A verified customer payment is required." };
+  }
+  if (order.items.length !== 1) {
+    return { ok: false as const, error: "Only single-item orders can be retried safely." };
+  }
+
+  const item = order.items[0]!;
+  if (item.providerStatus === "COMPLETED" || item.providerStatus === "PENDING" || item.providerStatus === "PARTIAL") {
+    return { ok: false as const, error: "The provider order is completed, pending, or partially fulfilled; retry is blocked to prevent duplicate delivery." };
+  }
+  if (item.subTransactions.some((sub) => sub.status === "COMPLETED")) {
+    return { ok: false as const, error: "This order has completed units and cannot be retried as a whole." };
+  }
+  if (item.vouchers.some((voucher) => voucher.deliveredAt !== null)) {
+    return { ok: false as const, error: "A voucher was already delivered; retry is blocked." };
+  }
+  if (!item.product.providerItemId) {
+    return { ok: false as const, error: "This product has no Shop2Topup catalog item ID." };
+  }
+
+  const startsNewProviderAttempt =
+    !item.providerOrderId || order.status === "REFUNDED" || item.providerStatus === "REFUNDED";
+  if (
+    startsNewProviderAttempt &&
+    item.subTransactions.some((sub) => !["REFUNDED", "FAILED"].includes(sub.status))
+  ) {
+    return { ok: false as const, error: "The previous provider attempt still has unsettled units; retry is blocked." };
+  }
+
+  const unitCost = item.product.providerPriceUsd ?? item.expectedUnitPriceUsd;
+  const requiredUsd = unitCost ? unitCost.mul(item.quantity).toString() : null;
+  invalidateProviderBalanceCache();
+  const balance = await ensureProviderCanCover(requiredUsd);
+  if (!balance.ok) return { ok: false as const, error: balance.error };
+  if (balance.requiresManualReview) {
+    return {
+      ok: false as const,
+      error: `Shop2Topup wallet is short by $${balance.shortfallUsd ?? "an unknown amount"}. Replenish the supplier wallet, then retry.`,
+    };
+  }
+
+  const providerOrderId = startsNewProviderAttempt
+    ? randomUUID()
+    : item.providerOrderId!;
+  const attemptedAt = new Date();
+  const retryHistory = startsNewProviderAttempt
+    ? {
+        previousProviderOrderId: item.providerOrderId,
+        previousProviderStatus: item.providerStatus,
+        previousProviderResponse: item.providerResponse ?? null,
+        previousSubTransactions: item.subTransactions.map((sub) => ({
+          unitIndex: sub.unitIndex,
+          status: sub.status,
+          amountUsd: sub.amountUsd.toString(),
+          playerId: sub.playerId,
+          playerName: sub.playerName,
+          completedAt: sub.completedAt?.toISOString() ?? null,
+        })),
+        retriedAt: attemptedAt.toISOString(),
+      }
+    : null;
+
+  try {
+    const locked = await prisma.$transaction(async (tx) => {
+      const changed = await tx.order.updateMany({
+        where: { id: order.id, status: order.status },
+        data: { status: "PROCESSING" },
+      });
+      if (changed.count !== 1) return false;
+
+      await tx.orderItem.update({
+        where: { id: item.id },
+        data: {
+          providerOrderId,
+          providerStatus: null,
+          providerChargedUsd: null,
+          providerUnitPriceUsd: null,
+          ...(retryHistory
+            ? { providerResponse: retryHistory as Prisma.InputJsonValue }
+            : {}),
+        },
+      });
+      if (retryHistory) {
+        await tx.providerSubTransaction.deleteMany({ where: { orderItemId: item.id } });
+      }
+      return true;
+    });
+    if (!locked) {
+      return { ok: false as const, error: "The order changed while you were preparing the retry. Refresh and review its current status." };
+    }
+
+    invalidateProviderBalanceCache();
+    const requirements = item.requirements && typeof item.requirements === "object"
+      ? item.requirements as Record<string, string>
+      : {};
+    const providerResponse = await createShopOrder({
+      order_id: providerOrderId,
+      sub_category_id: item.product.providerItemId,
+      quantity: item.quantity,
+      requirements,
+      expected_unit_price: item.expectedUnitPriceUsd?.toString(),
+    });
+    const providerOrder = (providerResponse as unknown as {
+      order?: {
+        status?: string;
+        charged_amount?: string;
+        vouchers?: Array<{ code: string; serial_number?: string; expiry_date?: string }>;
+      };
+    }).order;
+    if (!providerOrder?.status) {
+      throw new Error("Shop2Topup returned no order status. Refresh the order before trying again.");
+    }
+
+    const providerStatus = providerOrder.status;
+    const chargedAmount = providerOrder.charged_amount;
+    const unitPrice = chargedAmount
+      ? (Number(chargedAmount) / item.quantity).toFixed(6)
+      : undefined;
+    const storedResponse = retryHistory
+      ? { currentAttempt: providerOrder, previousAttempt: retryHistory }
+      : providerOrder;
+
+    if (providerStatus === "completed") {
+      await prisma.orderItem.update({
+        where: { id: item.id },
+        data: {
+          providerStatus: "COMPLETED",
+          providerChargedUsd: chargedAmount,
+          providerUnitPriceUsd: unitPrice,
+          providerResponse: storedResponse as Prisma.InputJsonValue,
+        },
+      });
+      if (providerOrder.vouchers?.length) {
+        await prisma.voucherCode.createMany({
+          data: providerOrder.vouchers.map((voucher) => ({
+            orderItemId: item.id,
+            code: voucher.code,
+            serialNumber: voucher.serial_number ?? null,
+            expiryDate: voucher.expiry_date ? new Date(voucher.expiry_date) : null,
+            deliveredAt: new Date(),
+          })),
+          skipDuplicates: true,
+        });
+      }
+      await prisma.order.update({ where: { id: order.id }, data: { status: "COMPLETED" } });
+    } else if (providerStatus === "refunded") {
+      await prisma.orderItem.update({
+        where: { id: item.id },
+        data: {
+          providerStatus: "REFUNDED",
+          providerChargedUsd: chargedAmount,
+          providerResponse: storedResponse as Prisma.InputJsonValue,
+        },
+      });
+      await prisma.order.update({ where: { id: order.id }, data: { status: "REFUNDED" } });
+      const payment = await prisma.payment.findUnique({
+        where: { orderId: order.id },
+        select: { id: true, receiptReference: true },
+      });
+      if (payment) {
+        await prisma.payment.update({
+          where: { id: payment.id },
+          data: {
+            receiptReference: refundedReceiptIdentifier(payment.id, payment.receiptReference),
+            providerRaw: Prisma.DbNull,
+          },
+        });
+      }
+    } else if (providerStatus === "partial") {
+      await prisma.orderItem.update({
+        where: { id: item.id },
+        data: {
+          providerStatus: "PARTIAL",
+          providerChargedUsd: chargedAmount,
+          providerResponse: storedResponse as Prisma.InputJsonValue,
+        },
+      });
+      await prisma.order.update({ where: { id: order.id }, data: { status: "PARTIALLY_REFUNDED" } });
+    } else {
+      await prisma.orderItem.update({
+        where: { id: item.id },
+        data: {
+          providerStatus: "PENDING",
+          providerChargedUsd: chargedAmount,
+          providerUnitPriceUsd: unitPrice,
+          providerResponse: storedResponse as Prisma.InputJsonValue,
+        },
+      });
+      await prisma.order.update({ where: { id: order.id }, data: { status: "PROCESSING" } });
+    }
+
+    invalidateProviderBalanceCache();
+    revalidatePath("/admin/orders");
+    revalidatePath("/orders");
+    revalidatePath("/payments");
+    return { ok: true as const, status: providerStatus };
+  } catch (err) {
+    const message = errorMessage(err, "Shop2Topup retry failed.");
+    const stillInFlight = await prisma.$transaction(async (tx) => {
+      const changed = await tx.order.updateMany({
+        where: { id: order.id, status: "PROCESSING" },
+        data: { status: "MANUAL_REVIEW" },
+      });
+      if (changed.count !== 1) return false;
+      await tx.orderItem.updateMany({
+        where: { id: item.id, providerOrderId },
+        data: {
+          providerResponse: {
+            error: message,
+            retryable: true,
+            providerOrderId,
+            at: new Date().toISOString(),
+            ...(retryHistory ? { previousAttempt: retryHistory } : {}),
+          },
+        },
+      });
+      return true;
+    });
+    revalidatePath("/admin/orders");
+    revalidatePath("/orders");
+    return {
+      ok: false as const,
+      error: stillInFlight ? message : "The order status changed while the provider request was in progress. Refresh before taking further action.",
+    };
+  }
+}
+
 // ─────────────────────────────────────────────
 // Payments (system-wide)
 // ─────────────────────────────────────────────
@@ -865,6 +1123,7 @@ const updateBigCategorySchema = z.object({
   id: z.string().min(1),
   isActive: z.boolean().optional(),
   icon: z.string().max(8).optional(), // emoji only; "" clears
+  emojiId: z.string().trim().max(64).regex(/^\d*$/).optional(), // Telegram custom emoji ID; "" clears
   sortOrder: z.number().int().optional(),
 });
 
@@ -879,12 +1138,13 @@ export async function updateBigCategory(
     return { ok: false as const, error: "Invalid big-category update." };
   }
 
-  const { id, icon, ...rest } = parsed.data;
+  const { id, icon, emojiId, ...rest } = parsed.data;
 
   const data: Prisma.BigCategoryUpdateInput = {};
   if (rest.isActive !== undefined) data.isActive = rest.isActive;
   if (rest.sortOrder !== undefined) data.sortOrder = rest.sortOrder;
   if (icon !== undefined) data.icon = icon.trim() === "" ? null : icon.trim();
+  if (emojiId !== undefined) data.emojiId = emojiId === "" ? null : emojiId;
 
   if (Object.keys(data).length === 0) {
     return { ok: false as const, error: "Nothing to update." };
@@ -902,6 +1162,7 @@ const updateCategorySchema = z.object({
   isActive: z.boolean().optional(),
   sortOrder: z.number().int().optional(),
   icon: z.string().max(8).optional(), // emoji only; "" clears
+  emojiId: z.string().trim().max(64).regex(/^\d*$/).optional(), // Telegram custom emoji ID; "" clears
 });
 
 /** Update a category's isActive flag, sortOrder, and/or icon (emoji only). */
@@ -915,12 +1176,13 @@ export async function updateCategory(
     return { ok: false as const, error: "Invalid category update." };
   }
 
-  const { id, icon, ...rest } = parsed.data;
+  const { id, icon, emojiId, ...rest } = parsed.data;
 
   const data: Prisma.CategoryUpdateInput = {};
   if (rest.isActive !== undefined) data.isActive = rest.isActive;
   if (rest.sortOrder !== undefined) data.sortOrder = rest.sortOrder;
   if (icon !== undefined) data.icon = icon.trim() === "" ? null : icon.trim();
+  if (emojiId !== undefined) data.emojiId = emojiId === "" ? null : emojiId;
 
   if (Object.keys(data).length === 0) {
     return { ok: false as const, error: "Nothing to update." };
@@ -1212,6 +1474,7 @@ export type AdminBigCategory = {
   description: string | null;
   imageUrl: string | null;
   icon: string | null;
+  emojiId: string | null;
   isActive: boolean;
   sortOrder: number;
   lastSyncedAt: string | null;
@@ -1230,6 +1493,7 @@ export type AdminCategory = {
   description: string | null;
   imageUrl: string | null;
   icon: string | null;
+  emojiId: string | null;
   isActive: boolean;
   sortOrder: number;
   lastSyncedAt: string | null;

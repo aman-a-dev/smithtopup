@@ -2,7 +2,7 @@ import type { Bot } from "grammy";
 import { InlineKeyboard } from "grammy";
 import prisma from "@/lib/prisma";
 import type { BotContext } from "../context";
-import { productsKeyboard, navRow } from "../keyboards";
+import { addCatalogButton, productsKeyboard, navRow } from "../keyboards";
 import { resetFlow, setFlow } from "../session";
 import { safeEditOrSend } from "../helpers/render";
 import { publicUrl } from "../assets";
@@ -67,7 +67,13 @@ export async function showProducts(
   const kb = new InlineKeyboard();
   for (const bc of bigCategories) {
     const count = bc.categories.reduce((s, c) => s + c._count.products, 0);
-    kb.text(`${bc.name} (${count})`, `bc:${bc.id}`).icon(EMOJI_ID.box).row();
+    addCatalogButton(
+      kb,
+      `${bc.name} (${count})`,
+      `bc:${bc.id}`,
+      bc.emojiId,
+      bc.icon,
+    ).row();
   }
   kb.text("Home", "nav:home").icon(EMOJI_ID.home);
 
@@ -125,9 +131,13 @@ export async function showBigCategory(
 
   const kb = new InlineKeyboard();
   for (const cat of bc.categories) {
-    kb.text(`${cat.name} (${cat._count.products})`, `cat:${cat.id}`)
-      .icon(EMOJI_ID.box)
-      .row();
+    addCatalogButton(
+      kb,
+      `${cat.name} (${cat._count.products})`,
+      `cat:${cat.id}`,
+      cat.emojiId,
+      cat.icon,
+    ).row();
   }
   kb.text("Back", "nav:back").icon(EMOJI_ID.back)
     .text("Cancel", "nav:cancel").icon(EMOJI_ID.cancel)

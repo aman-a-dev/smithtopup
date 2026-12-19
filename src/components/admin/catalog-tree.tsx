@@ -214,7 +214,7 @@ export function CatalogTree() {
   // ── BC mutations ──────────────────────────────────────────────────────
   const handleBCPatch = async (
     bc: AdminBigCategory,
-    patch: { icon?: string; sortOrder?: number; isActive?: boolean },
+    patch: { icon?: string; emojiId?: string; sortOrder?: number; isActive?: boolean },
   ) => {
     markSaving(bc.id, true);
     try {
@@ -249,7 +249,7 @@ export function CatalogTree() {
   // ── Category mutations ────────────────────────────────────────────────
   const handleCategoryPatch = async (
     cat: AdminCategory,
-    patch: { icon?: string; sortOrder?: number; isActive?: boolean },
+    patch: { icon?: string; emojiId?: string; sortOrder?: number; isActive?: boolean },
   ) => {
     markSaving(cat.id, true);
     try {
@@ -397,8 +397,8 @@ export function CatalogTree() {
         <div>
           <h1 className="font-heading text-2xl font-semibold">Catalog</h1>
           <p className="text-sm text-muted-foreground">
-            Edit icons, sort order, and active state for every level. Products
-            inside categories can be edited inline too.
+            Edit web/fallback icons, Telegram Premium emoji IDs, sort order,
+            and active state. Product controls are available inline too.
           </p>
         </div>
         <Button
@@ -519,6 +519,15 @@ export function CatalogTree() {
                     ariaLabel={`Icon for ${bc.name}`}
                     disabled={bcSaving}
                   />
+                  <InlineEditor
+                    value={bc.emojiId ?? ""}
+                    onSave={(v) => handleBCPatch(bc, { emojiId: v })}
+                    maxLength={64}
+                    placeholder="Premium emoji ID"
+                    inputClassName="w-32"
+                    ariaLabel={`Telegram Premium emoji ID for ${bc.name}`}
+                    disabled={bcSaving}
+                  />
 
                   <span className="min-w-0 flex-1 truncate font-medium">
                     {bc.name}
@@ -606,6 +615,17 @@ export function CatalogTree() {
                                 placeholder="🔥"
                                 inputClassName="w-12"
                                 ariaLabel={`Icon for ${cat.name}`}
+                                disabled={catSaving}
+                              />
+                              <InlineEditor
+                                value={cat.emojiId ?? ""}
+                                onSave={(v) =>
+                                  handleCategoryPatch(cat, { emojiId: v })
+                                }
+                                maxLength={64}
+                                placeholder="Premium emoji ID"
+                                inputClassName="w-32"
+                                ariaLabel={`Telegram Premium emoji ID for ${cat.name}`}
                                 disabled={catSaving}
                               />
 

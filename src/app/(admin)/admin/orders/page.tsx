@@ -12,6 +12,7 @@ import { AdminStatusEditor } from "@/components/admin/status-editor";
 import { CopyValue } from "@/components/admin/copy-value";
 import { RelationDialog } from "@/components/admin/relation-dialog";
 import { DeleteButton } from "@/components/admin/delete-button";
+import { RetryTopupButton } from "@/components/admin/retry-topup-button";
 import { OrderStatusBadge, PaymentStatusBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -166,7 +167,7 @@ export default function AdminOrdersPage() {
                   <TableHead>createdAt</TableHead>
                   <TableHead>updatedAt</TableHead>
                   <TableHead className="text-right">Relations</TableHead>
-                  <TableHead className="w-24 text-right">Actions</TableHead>
+                  <TableHead className="w-40 text-right">Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -196,6 +197,7 @@ export default function AdminOrdersPage() {
                     </TableCell>
                     <TableCell className="text-right">
                       <div className="flex items-center justify-end gap-1">
+                        <RetryTopupButton order={order} onUpdated={() => void load()} />
                         <Button variant="ghost" size="icon-sm" onClick={() => { setSelectedOrder(order); setDetailsOpen(true); }} aria-label={`View ${order.reference}`}>
                           <IconEye className="size-4" />
                         </Button>

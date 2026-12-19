@@ -21,6 +21,8 @@ export function inlineMainMenu(): InlineKeyboard {
     .text("Favourites", "menu:favourites").icon(EMOJI_ID.favourites)
     .text("Payments", "menu:payments").icon(EMOJI_ID.payments).row()
     .text("Profile", "menu:profile").icon(EMOJI_ID.profile)
+    .text("Referrals", "menu:referrals").icon(EMOJI_ID.referrals).row()
+    .text("How to use", "menu:howto").icon(EMOJI_ID.howToUse)
     .text("Support", "menu:support").icon(EMOJI_ID.support);
 }
 
@@ -32,17 +34,42 @@ export function navRow(): InlineKeyboard {
 }
 
 export function categoriesKeyboard(
-  categories: Array<{ id: string; name: string }>,
+  categories: Array<{
+    id: string;
+    name: string;
+    emojiId?: string | null;
+    icon?: string | null;
+  }>,
 ): InlineKeyboard {
   const kb = new InlineKeyboard();
   for (const c of categories) {
-    kb.text(c.name, `cat:${c.id}`).icon(EMOJI_ID.box).row();
+    addCatalogButton(kb, c.name, `cat:${c.id}`, c.emojiId, c.icon).row();
   }
   kb.text("Cancel", "nav:cancel")
     .icon(EMOJI_ID.cancel)
     .text("Home", "nav:home")
     .icon(EMOJI_ID.home);
   return kb;
+}
+
+/** Premium IDs belong in Telegram's button icon field; normal emoji stay in
+ * the label as the fallback when a catalog row has no valid custom ID. */
+export function addCatalogButton(
+  keyboard: InlineKeyboard,
+  label: string,
+  callbackData: string,
+  emojiId?: string | null,
+  fallbackIcon?: string | null,
+): InlineKeyboard {
+  const customEmojiId = emojiId?.trim();
+  const isValidCustomEmojiId = Boolean(customEmojiId && /^\d+$/.test(customEmojiId));
+  const fallback = fallbackIcon?.trim() || "📦";
+  const button = keyboard.text(
+    isValidCustomEmojiId ? label : `${fallback} ${label}`,
+    callbackData,
+  );
+  if (isValidCustomEmojiId) button.icon(customEmojiId!);
+  return button;
 }
 
 export function productsKeyboard(
