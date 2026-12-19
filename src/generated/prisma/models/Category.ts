@@ -44,6 +44,7 @@ export type CategoryMinAggregateOutputType = {
   description: string | null
   imageUrl: string | null
   icon: string | null
+  emojiId: string | null
   isActive: boolean | null
   sortOrder: number | null
   lastSyncedAt: Date | null
@@ -59,6 +60,7 @@ export type CategoryMaxAggregateOutputType = {
   description: string | null
   imageUrl: string | null
   icon: string | null
+  emojiId: string | null
   isActive: boolean | null
   sortOrder: number | null
   lastSyncedAt: Date | null
@@ -74,6 +76,7 @@ export type CategoryCountAggregateOutputType = {
   description: number
   imageUrl: number
   icon: number
+  emojiId: number
   isActive: number
   sortOrder: number
   lastSyncedAt: number
@@ -101,6 +104,7 @@ export type CategoryMinAggregateInputType = {
   description?: true
   imageUrl?: true
   icon?: true
+  emojiId?: true
   isActive?: true
   sortOrder?: true
   lastSyncedAt?: true
@@ -116,6 +120,7 @@ export type CategoryMaxAggregateInputType = {
   description?: true
   imageUrl?: true
   icon?: true
+  emojiId?: true
   isActive?: true
   sortOrder?: true
   lastSyncedAt?: true
@@ -131,6 +136,7 @@ export type CategoryCountAggregateInputType = {
   description?: true
   imageUrl?: true
   icon?: true
+  emojiId?: true
   isActive?: true
   sortOrder?: true
   lastSyncedAt?: true
@@ -233,6 +239,7 @@ export type CategoryGroupByOutputType = {
   description: string | null
   imageUrl: string | null
   icon: string | null
+  emojiId: string | null
   isActive: boolean
   sortOrder: number
   lastSyncedAt: Date | null
@@ -271,6 +278,7 @@ export type CategoryWhereInput = {
   description?: Prisma.StringNullableFilter<"Category"> | string | null
   imageUrl?: Prisma.StringNullableFilter<"Category"> | string | null
   icon?: Prisma.StringNullableFilter<"Category"> | string | null
+  emojiId?: Prisma.StringNullableFilter<"Category"> | string | null
   isActive?: Prisma.BoolFilter<"Category"> | boolean
   sortOrder?: Prisma.IntFilter<"Category"> | number
   lastSyncedAt?: Prisma.DateTimeNullableFilter<"Category"> | Date | string | null
@@ -289,6 +297,7 @@ export type CategoryOrderByWithRelationInput = {
   description?: Prisma.SortOrderInput | Prisma.SortOrder
   imageUrl?: Prisma.SortOrderInput | Prisma.SortOrder
   icon?: Prisma.SortOrderInput | Prisma.SortOrder
+  emojiId?: Prisma.SortOrderInput | Prisma.SortOrder
   isActive?: Prisma.SortOrder
   sortOrder?: Prisma.SortOrder
   lastSyncedAt?: Prisma.SortOrderInput | Prisma.SortOrder
@@ -310,6 +319,7 @@ export type CategoryWhereUniqueInput = Prisma.AtLeast<{
   description?: Prisma.StringNullableFilter<"Category"> | string | null
   imageUrl?: Prisma.StringNullableFilter<"Category"> | string | null
   icon?: Prisma.StringNullableFilter<"Category"> | string | null
+  emojiId?: Prisma.StringNullableFilter<"Category"> | string | null
   isActive?: Prisma.BoolFilter<"Category"> | boolean
   sortOrder?: Prisma.IntFilter<"Category"> | number
   lastSyncedAt?: Prisma.DateTimeNullableFilter<"Category"> | Date | string | null
@@ -328,6 +338,7 @@ export type CategoryOrderByWithAggregationInput = {
   description?: Prisma.SortOrderInput | Prisma.SortOrder
   imageUrl?: Prisma.SortOrderInput | Prisma.SortOrder
   icon?: Prisma.SortOrderInput | Prisma.SortOrder
+  emojiId?: Prisma.SortOrderInput | Prisma.SortOrder
   isActive?: Prisma.SortOrder
   sortOrder?: Prisma.SortOrder
   lastSyncedAt?: Prisma.SortOrderInput | Prisma.SortOrder
@@ -351,6 +362,7 @@ export type CategoryScalarWhereWithAggregatesInput = {
   description?: Prisma.StringNullableWithAggregatesFilter<"Category"> | string | null
   imageUrl?: Prisma.StringNullableWithAggregatesFilter<"Category"> | string | null
   icon?: Prisma.StringNullableWithAggregatesFilter<"Category"> | string | null
+  emojiId?: Prisma.StringNullableWithAggregatesFilter<"Category"> | string | null
   isActive?: Prisma.BoolWithAggregatesFilter<"Category"> | boolean
   sortOrder?: Prisma.IntWithAggregatesFilter<"Category"> | number
   lastSyncedAt?: Prisma.DateTimeNullableWithAggregatesFilter<"Category"> | Date | string | null
@@ -365,6 +377,7 @@ export type CategoryCreateInput = {
   description?: string | null
   imageUrl?: string | null
   icon?: string | null
+  emojiId?: string | null
   isActive?: boolean
   sortOrder?: number
   lastSyncedAt?: Date | string | null
@@ -383,6 +396,7 @@ export type CategoryUncheckedCreateInput = {
   description?: string | null
   imageUrl?: string | null
   icon?: string | null
+  emojiId?: string | null
   isActive?: boolean
   sortOrder?: number
   lastSyncedAt?: Date | string | null
@@ -399,6 +413,7 @@ export type CategoryUpdateInput = {
   description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   imageUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   icon?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  emojiId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   isActive?: Prisma.BoolFieldUpdateOperationsInput | boolean
   sortOrder?: Prisma.IntFieldUpdateOperationsInput | number
   lastSyncedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -417,6 +432,7 @@ export type CategoryUncheckedUpdateInput = {
   description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   imageUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   icon?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  emojiId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   isActive?: Prisma.BoolFieldUpdateOperationsInput | boolean
   sortOrder?: Prisma.IntFieldUpdateOperationsInput | number
   lastSyncedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -434,6 +450,7 @@ export type CategoryCreateManyInput = {
   description?: string | null
   imageUrl?: string | null
   icon?: string | null
+  emojiId?: string | null
   isActive?: boolean
   sortOrder?: number
   lastSyncedAt?: Date | string | null
@@ -448,6 +465,7 @@ export type CategoryUpdateManyMutationInput = {
   description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   imageUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   icon?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  emojiId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   isActive?: Prisma.BoolFieldUpdateOperationsInput | boolean
   sortOrder?: Prisma.IntFieldUpdateOperationsInput | number
   lastSyncedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -463,6 +481,7 @@ export type CategoryUncheckedUpdateManyInput = {
   description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   imageUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   icon?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  emojiId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   isActive?: Prisma.BoolFieldUpdateOperationsInput | boolean
   sortOrder?: Prisma.IntFieldUpdateOperationsInput | number
   lastSyncedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -488,6 +507,7 @@ export type CategoryCountOrderByAggregateInput = {
   description?: Prisma.SortOrder
   imageUrl?: Prisma.SortOrder
   icon?: Prisma.SortOrder
+  emojiId?: Prisma.SortOrder
   isActive?: Prisma.SortOrder
   sortOrder?: Prisma.SortOrder
   lastSyncedAt?: Prisma.SortOrder
@@ -508,6 +528,7 @@ export type CategoryMaxOrderByAggregateInput = {
   description?: Prisma.SortOrder
   imageUrl?: Prisma.SortOrder
   icon?: Prisma.SortOrder
+  emojiId?: Prisma.SortOrder
   isActive?: Prisma.SortOrder
   sortOrder?: Prisma.SortOrder
   lastSyncedAt?: Prisma.SortOrder
@@ -523,6 +544,7 @@ export type CategoryMinOrderByAggregateInput = {
   description?: Prisma.SortOrder
   imageUrl?: Prisma.SortOrder
   icon?: Prisma.SortOrder
+  emojiId?: Prisma.SortOrder
   isActive?: Prisma.SortOrder
   sortOrder?: Prisma.SortOrder
   lastSyncedAt?: Prisma.SortOrder
@@ -617,6 +639,7 @@ export type CategoryCreateWithoutBigCategoryInput = {
   description?: string | null
   imageUrl?: string | null
   icon?: string | null
+  emojiId?: string | null
   isActive?: boolean
   sortOrder?: number
   lastSyncedAt?: Date | string | null
@@ -633,6 +656,7 @@ export type CategoryUncheckedCreateWithoutBigCategoryInput = {
   description?: string | null
   imageUrl?: string | null
   icon?: string | null
+  emojiId?: string | null
   isActive?: boolean
   sortOrder?: number
   lastSyncedAt?: Date | string | null
@@ -679,6 +703,7 @@ export type CategoryScalarWhereInput = {
   description?: Prisma.StringNullableFilter<"Category"> | string | null
   imageUrl?: Prisma.StringNullableFilter<"Category"> | string | null
   icon?: Prisma.StringNullableFilter<"Category"> | string | null
+  emojiId?: Prisma.StringNullableFilter<"Category"> | string | null
   isActive?: Prisma.BoolFilter<"Category"> | boolean
   sortOrder?: Prisma.IntFilter<"Category"> | number
   lastSyncedAt?: Prisma.DateTimeNullableFilter<"Category"> | Date | string | null
@@ -693,6 +718,7 @@ export type CategoryCreateWithoutProductsInput = {
   description?: string | null
   imageUrl?: string | null
   icon?: string | null
+  emojiId?: string | null
   isActive?: boolean
   sortOrder?: number
   lastSyncedAt?: Date | string | null
@@ -710,6 +736,7 @@ export type CategoryUncheckedCreateWithoutProductsInput = {
   description?: string | null
   imageUrl?: string | null
   icon?: string | null
+  emojiId?: string | null
   isActive?: boolean
   sortOrder?: number
   lastSyncedAt?: Date | string | null
@@ -741,6 +768,7 @@ export type CategoryUpdateWithoutProductsInput = {
   description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   imageUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   icon?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  emojiId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   isActive?: Prisma.BoolFieldUpdateOperationsInput | boolean
   sortOrder?: Prisma.IntFieldUpdateOperationsInput | number
   lastSyncedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -758,6 +786,7 @@ export type CategoryUncheckedUpdateWithoutProductsInput = {
   description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   imageUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   icon?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  emojiId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   isActive?: Prisma.BoolFieldUpdateOperationsInput | boolean
   sortOrder?: Prisma.IntFieldUpdateOperationsInput | number
   lastSyncedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -773,6 +802,7 @@ export type CategoryCreateWithoutRequirementFieldsInput = {
   description?: string | null
   imageUrl?: string | null
   icon?: string | null
+  emojiId?: string | null
   isActive?: boolean
   sortOrder?: number
   lastSyncedAt?: Date | string | null
@@ -790,6 +820,7 @@ export type CategoryUncheckedCreateWithoutRequirementFieldsInput = {
   description?: string | null
   imageUrl?: string | null
   icon?: string | null
+  emojiId?: string | null
   isActive?: boolean
   sortOrder?: number
   lastSyncedAt?: Date | string | null
@@ -821,6 +852,7 @@ export type CategoryUpdateWithoutRequirementFieldsInput = {
   description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   imageUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   icon?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  emojiId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   isActive?: Prisma.BoolFieldUpdateOperationsInput | boolean
   sortOrder?: Prisma.IntFieldUpdateOperationsInput | number
   lastSyncedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -838,6 +870,7 @@ export type CategoryUncheckedUpdateWithoutRequirementFieldsInput = {
   description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   imageUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   icon?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  emojiId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   isActive?: Prisma.BoolFieldUpdateOperationsInput | boolean
   sortOrder?: Prisma.IntFieldUpdateOperationsInput | number
   lastSyncedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -853,6 +886,7 @@ export type CategoryCreateManyBigCategoryInput = {
   description?: string | null
   imageUrl?: string | null
   icon?: string | null
+  emojiId?: string | null
   isActive?: boolean
   sortOrder?: number
   lastSyncedAt?: Date | string | null
@@ -867,6 +901,7 @@ export type CategoryUpdateWithoutBigCategoryInput = {
   description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   imageUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   icon?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  emojiId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   isActive?: Prisma.BoolFieldUpdateOperationsInput | boolean
   sortOrder?: Prisma.IntFieldUpdateOperationsInput | number
   lastSyncedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -883,6 +918,7 @@ export type CategoryUncheckedUpdateWithoutBigCategoryInput = {
   description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   imageUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   icon?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  emojiId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   isActive?: Prisma.BoolFieldUpdateOperationsInput | boolean
   sortOrder?: Prisma.IntFieldUpdateOperationsInput | number
   lastSyncedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -899,6 +935,7 @@ export type CategoryUncheckedUpdateManyWithoutBigCategoryInput = {
   description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   imageUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   icon?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  emojiId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   isActive?: Prisma.BoolFieldUpdateOperationsInput | boolean
   sortOrder?: Prisma.IntFieldUpdateOperationsInput | number
   lastSyncedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -954,6 +991,7 @@ export type CategorySelect<ExtArgs extends runtime.Types.Extensions.InternalArgs
   description?: boolean
   imageUrl?: boolean
   icon?: boolean
+  emojiId?: boolean
   isActive?: boolean
   sortOrder?: boolean
   lastSyncedAt?: boolean
@@ -973,6 +1011,7 @@ export type CategorySelectCreateManyAndReturn<ExtArgs extends runtime.Types.Exte
   description?: boolean
   imageUrl?: boolean
   icon?: boolean
+  emojiId?: boolean
   isActive?: boolean
   sortOrder?: boolean
   lastSyncedAt?: boolean
@@ -989,6 +1028,7 @@ export type CategorySelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Exte
   description?: boolean
   imageUrl?: boolean
   icon?: boolean
+  emojiId?: boolean
   isActive?: boolean
   sortOrder?: boolean
   lastSyncedAt?: boolean
@@ -1005,6 +1045,7 @@ export type CategorySelectScalar = {
   description?: boolean
   imageUrl?: boolean
   icon?: boolean
+  emojiId?: boolean
   isActive?: boolean
   sortOrder?: boolean
   lastSyncedAt?: boolean
@@ -1012,7 +1053,7 @@ export type CategorySelectScalar = {
   updatedAt?: boolean
 }
 
-export type CategoryOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "providerId" | "bigCategoryId" | "name" | "description" | "imageUrl" | "icon" | "isActive" | "sortOrder" | "lastSyncedAt" | "createdAt" | "updatedAt", ExtArgs["result"]["category"]>
+export type CategoryOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "providerId" | "bigCategoryId" | "name" | "description" | "imageUrl" | "icon" | "emojiId" | "isActive" | "sortOrder" | "lastSyncedAt" | "createdAt" | "updatedAt", ExtArgs["result"]["category"]>
 export type CategoryInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   bigCategory?: boolean | Prisma.BigCategoryDefaultArgs<ExtArgs>
   requirementFields?: boolean | Prisma.Category$requirementFieldsArgs<ExtArgs>
@@ -1054,6 +1095,7 @@ export type $CategoryPayload<ExtArgs extends runtime.Types.Extensions.InternalAr
     description: string | null
     imageUrl: string | null
     icon: string | null
+    emojiId: string | null
     isActive: boolean
     sortOrder: number
     lastSyncedAt: Date | null
@@ -1492,6 +1534,7 @@ export interface CategoryFieldRefs {
   readonly description: Prisma.FieldRef<"Category", 'String'>
   readonly imageUrl: Prisma.FieldRef<"Category", 'String'>
   readonly icon: Prisma.FieldRef<"Category", 'String'>
+  readonly emojiId: Prisma.FieldRef<"Category", 'String'>
   readonly isActive: Prisma.FieldRef<"Category", 'Boolean'>
   readonly sortOrder: Prisma.FieldRef<"Category", 'Int'>
   readonly lastSyncedAt: Prisma.FieldRef<"Category", 'DateTime'>
