@@ -64,6 +64,7 @@ model BigCategory {
   description String?
   imageUrl    String? // image URL returned when for_ui=true
   icon        String? // emoji/icon shown in the bot menu
+  emojiId     String? // bot only thus is the Telegram Premium emoji id to displayit on the bot
 
   isActive    Boolean @default(true)
   sortOrder   Int     @default(0)
@@ -100,7 +101,8 @@ model Category {
   description   String?
   imageUrl      String?
   icon          String? // emoji/icon shown in the bot menu
-
+  emojiId       String? // bot only thus is the Telegram Premium emoji id to displayit on the bot
+  
   isActive      Boolean @default(true)
   sortOrder     Int     @default(0)
 
