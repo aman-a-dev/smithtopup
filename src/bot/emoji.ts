@@ -80,6 +80,7 @@ export const EMOJI = {
   calendarAlt: `<tg-emoji emoji-id="5890937706803894250">📅</tg-emoji>`,
   tag: `<tg-emoji emoji-id="5886285355279193209">🏷</tg-emoji>`,
   smile: `<tg-emoji emoji-id="5870764288364252592">😊</tg-emoji>`,
+  folder: `<tg-emoji emoji-id="5931718859366075705">📂</tg-emoji>`,
 } as const;
 
 export type EmojiKey = keyof typeof EMOJI;

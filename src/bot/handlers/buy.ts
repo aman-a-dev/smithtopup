@@ -1,7 +1,7 @@
 import type { Bot } from "grammy";
 import prisma from "@/lib/prisma";
 import { formatPrice } from "@/lib/utils";
-import { PAYMENTNAME, PAYMENTNUMBER, PAYMENT_GUIDE_TEXT, SUPPORTLINK, CHECKOUT_TERMS } from "@/lib/constants";
+import { PAYMENTNAME, PAYMENTNUMBER, PAYMENT_GUIDE_TEXT, SUPPORTLINK, CHECKOUT_TERMS_BOT as CHECKOUT_TERMS } from "@/lib/constants";
 import type { BotContext, FlowField } from "../context";
 import {
   confirmPlayerKeyboard,
@@ -140,13 +140,7 @@ async function startVoucherPurchase(
 
 
 async function showCheckoutTerms(ctx: BotContext) {
-  const lines = [
-    `${EMOJI.warning} <b>${CHECKOUT_TERMS[0]} / የህግ ማሳሰቢያ</b>`,
-    ...CHECKOUT_TERMS.slice(1, -1).map((term) => `${EMOJI.info} ${escapeHtml(term)}`),
-    "",
-    `${EMOJI.check} <b>${escapeHtml(CHECKOUT_TERMS[CHECKOUT_TERMS.length - 1])}</b>`,
-  ];
-  await safeEditOrSend(ctx, lines.join("\n"), termsKeyboard());
+  await safeEditOrSend(ctx, CHECKOUT_TERMS.join("\n\n"), termsKeyboard());
 }
 
 function escapeHtml(value: string) {
@@ -440,7 +434,7 @@ async function handleReceiptInput(ctx: BotContext, text: string) {
   const extracted = extractReceiptUrlFromInput(trimmed);
   if (!extracted) {
     await ctx.reply(
-      `${EMOJI.warning} <b>Please send a Telebirr, COOPay Ebirr, or Kaafi Ebirr receipt URL, or a message containing its URL.</b>`,
+      `${EMOJI.warning} <b>Please send a <tg-emoji emoji-id='5960632377339285724'>💸</tg-emoji> Telebirr,<tg-emoji emoji-id='5960523624472385611'>💸</tg-emoji> COOPay Ebirr, or Kaafi Ebirr receipt URL, or a message containing its URL.</b>`,
       { parse_mode: "HTML" },
     );
     return true;

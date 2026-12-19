@@ -15,7 +15,7 @@ export function registerFallback(bot: Bot<BotContext>) {
 
   bot.on("message", async (ctx) => {
     await ctx.reply(
-      "<b>🤖 I didn't understand that. Use the buttons or /menu to continue.</b>",
+      "<tg-emoji emoji-id='5883964934773019933'>❌</tg-emoji> <b> I didn't understand that. Use the buttons or /menu to continue.</b> <tg-emoji emoji-id='5884346886214653712' >✔️</tg-emoji>",
       { parse_mode: "HTML", reply_markup: replyMainMenu },
     );
   });

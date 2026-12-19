@@ -45,6 +45,17 @@ export const CHECKOUT_TERMS = [
   "I confirm I am 18+ and agree to these Terms / ዕድሜዬ 18+ ነው እና በደንቡ እስማማለሁ",
 ] as const;
 
+export const CHECKOUT_TERMS_BOT = [
+  `<tg-emoji emoji-id='5424609712790315536'>🚨</tg-emoji> <b>Legal Warning / የህግ ማሳሰቢያ</b><tg-emoji emoji-id='6255910249362885846'>⚠️</tg-emoji><tg-emoji emoji-id='5859735413643547876'>❗</tg-emoji>:\nBy paying, you confirm you are 18+ and agree to our Terms.`,
+  `<tg-emoji emoji-id='6203869195789145102'>📊</tg-emoji>ክፍያ ሲፈጽሙ ዕድሜዎ 18+ <tg-emoji emoji-id='5231329046234676176'>🔞</tg-emoji>  መሆኑን እና በደንቡ መስማማትዎን ያረጋግጣሉ።`,
+  `<tg-emoji emoji-id='6255910249362885846'>⚠️</tg-emoji>ክፍያውን እንደፈጸሙ ከ Telebirr (127) የሚደርስዎትን የ SMS መልእክት ኮፒ(copy) ያደረጉትን ሙሉ መልእክት እዚህ በመላክ ትዕዛዝዎን ወዲያውኑ ይቀበሉ<tg-emoji emoji-id='5456432998092133477'>✅</tg-emoji>\n(This order will expire in 15 minutes) <tg-emoji emoji-id='5884047767512290267'>❗</tg-emoji>`,
+  `<tg-emoji emoji-id='6255910249362885846'>⚠️</tg-emoji>በስጠትም ሆነ ባላማወቅ ብር ልካቹ refund( ተመላሽ ) አናደርግም<tg-emoji emoji-id='5883964934773019933'>❌</tg-emoji> አሰተውላቹ ላኩ<tg-emoji emoji-id='5456432998092133477'>✅</tg-emoji>`,
+  `<tg-emoji emoji-id='6255910249362885846'>⚠️</tg-emoji>ብር ከላካቹ በዋላ ቶሎ ደረሰኙን መላክ አለባችሁ 30 ደቂቃ ካለፈው ምትልኩት (ደረሰኝ) ተቀባይነት የለውም<tg-emoji emoji-id='6204061855137142042'>🛑</tg-emoji>`,
+  `<tg-emoji emoji-id='6255910249362885846'>⚠️</tg-emoji>ከላይ ወደ ተቀመጠው አካውንት ትክክለኛውን ሂሳብ ያስገቡ።<tg-emoji emoji-id='5456432998092133477'>✅</tg-emoji>`,
+  `<tg-emoji emoji-id='6255910249362885846'>⚠️</tg-emoji>Fake ደረሰኝ የምትልኩ ምንም ተቀባይነት አይኖረውም።<tg-emoji emoji-id='5456271146544548564'>❌</tg-emoji>`,
+  `<b><tg-emoji emoji-id='5228866754368784302'>🔥</tg-emoji>I confirm I am 18+ and agree to these Terms / ዕድሜዬ 18+ ነው እና በደንቡ እስማማለሁ</b>`,
+] as const;
+
 export const SUPPORTLINK = "https://t.me/Smithdshop1"
 export const CHANNELLINK = "https://t.me/ethiosmith"
 export const GROUPLINK = "https://t.me/ETHIOSMITH1"

@@ -54,7 +54,7 @@ export async function showProducts(
   const lines = [
     `${EMOJI.shoppingBag} <b>Shop all products</b>`,
     "",
-    `${EMOJI.stats} <b>Choose a big category:</b>`,
+    `${EMOJI.folder} <b>Choose a big category:</b>`,
     "",
     ...bigCategories.map((bc) => {
       const count = bc.categories.reduce((s, c) => s + c._count.products, 0);
@@ -147,7 +147,7 @@ export async function showBigCategory(
     `${EMOJI.box} <b>${bc.name}</b>`,
     bc.description ?? null,
     "",
-    `${EMOJI.stats} <b>Choose a category:</b>`,
+    `${EMOJI.folder} <b>Choose a category:</b>`,
   ]
     .filter((x): x is string => x !== null && x !== undefined)
     .join("\n");
@@ -227,7 +227,7 @@ export async function showCategoryProducts(
 
   const lines = [
     `${EMOJI.box} <b>${category.name}</b>`,
-    `${EMOJI.stats} <i>${category.bigCategory.name}</i>`,
+    `${EMOJI.folder} <i>${category.bigCategory.name}</i>`,
     "",
     `${EMOJI.sparkles} <b>Page ${current}/${totalPages} · ${all.length} products</b>`,
     "",
