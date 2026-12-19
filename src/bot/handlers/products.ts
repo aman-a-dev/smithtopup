@@ -58,7 +58,8 @@ export async function showProducts(
     "",
     ...bigCategories.map((bc) => {
       const count = bc.categories.reduce((s, c) => s + c._count.products, 0);
-      return `${EMOJI.box} <b>${bc.name}</b> — ${count} products`;
+      const iconEmoji = bc.emojiId ? `<tg-emoji emoji-id=${bc.emojiId}>${bc.icon}</tg-emoji>` : bc.icon
+      return `${iconEmoji} <b>${bc.name}</b> — ${count} products`;
     }),
     "",
     `${EMOJI.sparkles} <b>${bigCategories.length} categories · ${totalProducts} products total</b>`,

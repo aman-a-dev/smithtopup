@@ -158,7 +158,7 @@ async function createVoucherAfterTerms(ctx: BotContext, flow: NonNullable<BotCon
     `${EMOJI.gift} <b>You're buying 1× ${escapeHtml(flow.productName ?? "voucher")}</b> — a digital voucher.`, "",
     `<b>Pay ${formatPrice(created.totalAmountEtb)} or more (extra is a tip) to:</b>`,
     `${EMOJI.geoPin} <code>${PAYMENTNUMBER}</code> — <b>${PAYMENTNAME.join(" or ")}</b>`, "",
-    `<b>Methods:</b> Telebirr, COOPay Ebirr, or Kaafi Ebirr. After paying, reply with the payment message or receipt URL.`, "",
+    `<b>Methods:</b> <tg-emoji emoji-id='5960632377339285724'>💸</tg-emoji>  Telebirr,<tg-emoji emoji-id='5960632377339285724'>💸</tg-emoji> COOPay Ebirr, or Kaafi Ebirr. After paying, reply with the payment message or receipt URL.`, "",
     `${EMOJI.file} <b>Order ref:</b> <code>${created.reference}</code>`, "",
     `${EMOJI.info} <b>You'll receive your voucher code as soon as payment is verified.</b>`,
   ].join("\n");
@@ -394,13 +394,12 @@ async function handleConfirm(ctx: BotContext) {
     `<b>Pay ${formatPrice(created.totalAmountEtb)} or more (extra is a tip) to:</b>`,
     `${EMOJI.geoPin} <code>${PAYMENTNUMBER}</code> — <b>${PAYMENTNAME.join(" or ")}</b>`,
     "",
-    `<b>Methods:</b> Telebirr, COOPay Ebirr, or Kaafi Ebirr. After paying, reply with the payment message or receipt URL.`,
+    `<b>Methods:</b> <tg-emoji emoji-id='5960632377339285724'>💸</tg-emoji> Telebirr, <tg-emoji emoji-id='5960632377339285724'>💸</tg-emoji> COOPay Ebirr, or Kaafi Ebirr. After paying, reply with the payment message or receipt URL.`,
     "",
     `${EMOJI.file} <b>Order ref:</b> <code>${created.reference}</code>`,
     "",
     `${EMOJI.info} <b>Supported:</b> Telebirr, COOPay Ebirr, and Kaafi Ebirr. Paste the payment message or receipt URL.`,
   ].join("\n");
-
   const gifUrl = publicUrl("pay.gif");
   await safeEditOrSend(
     ctx,
