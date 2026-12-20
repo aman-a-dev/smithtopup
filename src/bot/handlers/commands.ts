@@ -199,13 +199,6 @@ async function showReferrals(ctx: BotContext) {
   );
 }
 
-export function registerCommands(bot: Bot<BotContext>) {
-  bot.command("start", showWelcome);
-  bot.command("menu", showHome);
-  bot.command("cancel", handleCancel);
-  bot.command("support", showSupport);
-  bot.command("profile", showProfile);
-}
 
 export function registerCommands(bot: Bot<BotContext>) {
   bot.command("start", showWelcome);
