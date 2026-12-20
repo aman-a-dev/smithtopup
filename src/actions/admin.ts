@@ -599,19 +599,19 @@ export async function retryShop2TopupOrder(input: { orderId: string }) {
   const attemptedAt = new Date();
   const retryHistory = startsNewProviderAttempt
     ? {
-        previousProviderOrderId: item.providerOrderId,
-        previousProviderStatus: item.providerStatus,
-        previousProviderResponse: item.providerResponse ?? null,
-        previousSubTransactions: item.subTransactions.map((sub) => ({
-          unitIndex: sub.unitIndex,
-          status: sub.status,
-          amountUsd: sub.amountUsd.toString(),
-          playerId: sub.playerId,
-          playerName: sub.playerName,
-          completedAt: sub.completedAt?.toISOString() ?? null,
-        })),
-        retriedAt: attemptedAt.toISOString(),
-      }
+      previousProviderOrderId: item.providerOrderId,
+      previousProviderStatus: item.providerStatus,
+      previousProviderResponse: item.providerResponse ?? null,
+      previousSubTransactions: item.subTransactions.map((sub) => ({
+        unitIndex: sub.unitIndex,
+        status: sub.status,
+        amountUsd: sub.amountUsd.toString(),
+        playerId: sub.playerId,
+        playerName: sub.playerName,
+        completedAt: sub.completedAt?.toISOString() ?? null,
+      })),
+      retriedAt: attemptedAt.toISOString(),
+    }
     : null;
 
   try {
@@ -1776,13 +1776,13 @@ const broadcastSchema = z.object({
     .string()
     .trim()
     .min(1, "Title must be at least 1 character.")
-    .max(30, "Title must be at most 30 characters.")
+    .max(50, "Title must be at most 30 characters.")
     .optional(),
   message: z
     .string()
     .trim()
     .min(10, "Message must be at least 10 characters.")
-    .max(500, "Message must be at most 500 characters."),
+    .max(1000, "Message must be at most 500 characters."),
   excludeUserIds: z.array(z.string().min(1)).optional(),
 });
 

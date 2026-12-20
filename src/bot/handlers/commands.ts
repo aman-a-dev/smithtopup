@@ -1,12 +1,18 @@
 import { InlineKeyboard, type Bot } from "grammy";
 import prisma from "@/lib/prisma";
-import { SUPPORTLINK, CHANNELLINK, GROUPLINK } from "@/lib/constants";
 import type { BotContext } from "../context";
 import { replyMainMenu, inlineMainMenu, navRow } from "../keyboards";
 import { resetFlow } from "../session";
 import { sendAssetPhoto } from "../assets";
 import { safeEditOrSend } from "../helpers/render";
 import { EMOJI } from "../emoji";
+import { getReferralBotUsername } from "@/lib/referrals";
+import {
+  SUPPORTLINK,
+  CHANNELLINK,
+  GROUPLINK,
+  REFERRAL_REWARD_ETB,
+} from "@/lib/constants";
 
 function escapeHtml(value: string) {
   const replacements: Record<string, string> = {
@@ -134,6 +140,64 @@ async function showProfile(ctx: BotContext) {
       .text("Home", "nav:home"),
   );
 }
+async function showHowToUse(ctx: BotContext) {
+  resetFlow(ctx);
+  await safeEditOrSend(
+    ctx,
+    [
+      `${EMOJI.sparkles} <b>How to Use</b>`,
+      "",
+      `${EMOJI.shoppingBag} <b>1. Browse Products</b> — Choose a category and select a product`,
+      `${EMOJI.write} <b>2. Enter Player ID</b> — Provide your in-game ID or username`,
+      `${EMOJI.box} <b>3. Confirm Order</b> — Review the details and confirm`,
+      `${EMOJI.money} <b>4. Make Payment</b> — Follow the payment guide to pay`,
+      `${EMOJI.bolt} <b>5. Receive Instantly</b> — Your order is processed automatically`,
+      "",
+      `${EMOJI.shield} <b>Need help?</b> ${SUPPORTLINK}`,
+    ].join("\n"),
+    navRow(),
+  );
+}
+
+async function showReferrals(ctx: BotContext) {
+  resetFlow(ctx);
+  const user = ctx.state.user;
+  if (!user) {
+    await safeEditOrSend(
+      ctx,
+      `${EMOJI.warning} <b>Couldn't load your referral info. Try /start again.</b>`,
+      navRow(),
+    );
+    return;
+  }
+
+  const [referralCount] = await Promise.all([
+    prisma.user.count({ where: { referredById: user.id } }),
+  ]);
+
+  const botUsername = getReferralBotUsername();
+  const referralLink = `https://t.me/${botUsername}?start=ref_${user.telegramId}`;
+
+  await safeEditOrSend(
+    ctx,
+    [
+      `${EMOJI.people} <b>Referrals</b>`,
+      "",
+      `${EMOJI.sparkles} <b>Invite friends and earn ETB ${REFERRAL_REWARD_ETB} per referral!</b>`,
+      "",
+      `${EMOJI.link} <b>Your referral link:</b>`,
+      `<code>${referralLink}</code>`,
+      "",
+      `${EMOJI.people} <b>Friends invited:</b> ${referralCount}`,
+      `${EMOJI.money} <b>Reward per referral:</b> ${REFERRAL_REWARD_ETB.toFixed(2)} ETB`,
+      "",
+      `${EMOJI.bolt} <b>Share your link — when friends join, the reward is credited automatically.</b>`,
+      "",
+      `${EMOJI.shield} <b>Questions?</b> ${SUPPORTLINK}`,
+    ].join("\n"),
+    navRow(),
+  );
+}
 
 export function registerCommands(bot: Bot<BotContext>) {
   bot.command("start", showWelcome);
@@ -143,4 +207,21 @@ export function registerCommands(bot: Bot<BotContext>) {
   bot.command("profile", showProfile);
 }
 
-export { showHome, showWelcome, showSupport, showProfile };
+export function registerCommands(bot: Bot<BotContext>) {
+  bot.command("start", showWelcome);
+  bot.command("menu", showHome);
+  bot.command("cancel", handleCancel);
+  bot.command("support", showSupport);
+  bot.command("profile", showProfile);
+  bot.command("howto", showHowToUse);
+  bot.command("referrals", showReferrals);
+}
+
+export {
+  showHome,
+  showWelcome,
+  showSupport,
+  showProfile,
+  showHowToUse,
+  showReferrals,
+};

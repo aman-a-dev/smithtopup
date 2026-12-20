@@ -36,9 +36,9 @@ interface BroadcastDialogProps {
   onOpenChange: (open: boolean) => void;
 }
 
-const TITLE_MAX = 30;
+const TITLE_MAX = 50;
 const MESSAGE_MIN = 10;
-const MESSAGE_MAX = 500;
+const MESSAGE_MAX = 1000;
 
 export function BroadcastDialog({ open, onOpenChange }: BroadcastDialogProps) {
   const [title, setTitle] = useState("");
