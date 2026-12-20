@@ -206,8 +206,6 @@ export function registerCommands(bot: Bot<BotContext>) {
   bot.command("cancel", handleCancel);
   bot.command("support", showSupport);
   bot.command("profile", showProfile);
-  bot.command("howto", showHowToUse);
-  bot.command("referrals", showReferrals);
 }
 
 export {

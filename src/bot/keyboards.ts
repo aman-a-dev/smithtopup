@@ -8,10 +8,11 @@ export const replyMainMenu = new Keyboard()
   .text("Favourites").icon(EMOJI_ID.favourites)
   .text("Payments").icon(EMOJI_ID.payments).row()
   .text("Profile").icon(EMOJI_ID.profile)
+  .text("Referrals").icon(EMOJI_ID.referrals).row()
+  .text("How to use").icon(EMOJI_ID.howToUse)
   .text("Support").icon(EMOJI_ID.support)
   .resized()
   .persistent();
-
 // ── Inline keyboards ───────────────────────────────────────────────────
 
 export function inlineMainMenu(): InlineKeyboard {
