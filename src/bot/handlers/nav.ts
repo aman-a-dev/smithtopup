@@ -1,7 +1,7 @@
 import type { Bot } from "grammy";
 import type { BotContext } from "../context";
 import { resetFlow } from "../session";
-import { showHome, showSupport, showProfile } from "./commands";
+import { showHome, showSupport, showProfile, showHowToUse, showReferrals } from "./commands";
 import {
   showProducts,
   showBigCategory,
@@ -85,6 +85,8 @@ export function registerNav(bot: Bot<BotContext>) {
   bot.hears("Payments", (ctx) => showPayments(ctx));
   bot.hears("Profile", (ctx) => showProfile(ctx));
   bot.hears("Support", (ctx) => showSupport(ctx));
+  bot.hears("Howtouse", (ctx) => showHowToUse(ctx));
+  bot.hears("Referrals", (ctx) => showReferrals(ctx));
 
   bot.callbackQuery("menu:products", async (ctx) => {
     await ctx.answerCallbackQuery();
