@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import {
   IconSend,
   IconUserX,
@@ -24,6 +24,8 @@ import {
   getAllUsers,
 } from "@/actions/admin";
 import { cn } from "@/lib/utils";
+import { countTelegramCharacters } from "@/lib/telegram-format";
+import { PREMIUM_EMOJI_OPTIONS } from "@/bot/emoji";
 
 interface ExcludedUser {
   id: string;
@@ -44,6 +46,7 @@ export function BroadcastDialog({ open, onOpenChange }: BroadcastDialogProps) {
   const [title, setTitle] = useState("");
   const [message, setMessage] = useState("");
   const [isPending, startTransition] = useTransition();
+  const messageRef = useRef<HTMLTextAreaElement>(null);
 
   // Exclusions
   const [excludedUsers, setExcludedUsers] = useState<ExcludedUser[]>([]);
@@ -116,12 +119,26 @@ export function BroadcastDialog({ open, onOpenChange }: BroadcastDialogProps) {
 
   const trimmedMessage = message.trim();
   const trimmedTitle = title.trim();
-  const messageLength = trimmedMessage.length;
+  const messageLength = countTelegramCharacters(trimmedMessage);
 
   const messageValid =
     messageLength >= MESSAGE_MIN && messageLength <= MESSAGE_MAX;
   const titleValid = trimmedTitle.length === 0 || trimmedTitle.length <= TITLE_MAX;
   const canSubmit = messageValid && titleValid && !isPending;
+
+  function insertPremiumEmoji(value: string) {
+    const textarea = messageRef.current;
+    if (!textarea) return;
+    const start = textarea.selectionStart ?? message.length;
+    const end = textarea.selectionEnd ?? start;
+    const next = message.slice(0, start) + value + message.slice(end);
+    setMessage(next);
+    requestAnimationFrame(() => {
+      textarea.focus();
+      const cursor = start + value.length;
+      textarea.setSelectionRange(cursor, cursor);
+    });
+  }
 
   function handleSubmit() {
     if (!canSubmit) return;
@@ -226,18 +243,33 @@ export function BroadcastDialog({ open, onOpenChange }: BroadcastDialogProps) {
             >
               Message
             </label>
+            <div className="flex flex-wrap gap-1">
+              {PREMIUM_EMOJI_OPTIONS.map((emoji) => (
+                <button
+                  key={emoji.key}
+                  type="button"
+                  title={`Add ${emoji.label}`}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => insertPremiumEmoji(emoji.value)}
+                  disabled={isPending}
+                  className="rounded-md border px-2 py-1 text-sm hover:bg-muted disabled:opacity-50"
+                >
+                  <span dangerouslySetInnerHTML={{ __html: emoji.value }} />
+                </button>
+              ))}
+            </div>
             <textarea
               id="broadcast-message"
+              ref={messageRef}
               value={message}
               onChange={(e) => setMessage(e.target.value)}
               placeholder="Type your announcement…"
               rows={5}
-              maxLength={MESSAGE_MAX}
               disabled={isPending}
               className="w-full resize-none rounded-md border border-input bg-background px-3 py-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-50"
             />
             <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-              <span>Minimum {MESSAGE_MIN} characters.</span>
+              <span>Premium emoji tags count only their fallback glyph.</span>
               <span
                 className={cn(
                   messageLength < MESSAGE_MIN &&

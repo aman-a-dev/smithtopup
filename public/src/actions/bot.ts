@@ -18,6 +18,7 @@ import {
 import type { OrderStatus } from "@/generated/prisma/enums";
 import { refundedReceiptIdentifier } from "@/lib/receipt-redaction";
 import { Prisma } from "@/generated/prisma/client";
+import { notifyOrderStatusChange } from "@/lib/telegram";
 
 // ─────────────────────────────────────────────
 // Requirements (no session)
@@ -492,6 +493,7 @@ export async function submitReceiptForOrderBot(
         data: { status: "PAID" },
       }),
     ]);
+    await notifyOrderStatusChange(orderIdLocal, "PAID", "AWAITING_PAYMENT");
   } catch (err) {
     const code = (err as { code?: string })?.code;
     const msg = err instanceof Error ? err.message : "";
@@ -521,6 +523,7 @@ export async function submitReceiptForOrderBot(
         },
       }),
     ]);
+    await notifyOrderStatusChange(orderIdLocal, "MANUAL_REVIEW", "PAID");
     revalidatePath("/orders");
     revalidatePath("/payments");
     revalidatePath("/admin/orders");
@@ -566,6 +569,7 @@ export async function submitReceiptForOrderBot(
         where: { id: orderIdLocal },
         data: { status: "COMPLETED" },
       });
+      await notifyOrderStatusChange(orderIdLocal, "COMPLETED", "PAID");
       orderStatus = "COMPLETED";
 
       const providerVouchers = providerOrder?.vouchers;
@@ -594,6 +598,7 @@ export async function submitReceiptForOrderBot(
         where: { id: orderIdLocal },
         data: { status: "REFUNDED" },
       });
+      await notifyOrderStatusChange(orderIdLocal, "REFUNDED", "PROCESSING");
       const payment = await prisma.payment.findUnique({ where: { orderId: orderIdLocal }, select: { id: true, receiptReference: true } });
       if (payment) {
         await prisma.payment.update({
@@ -618,6 +623,7 @@ export async function submitReceiptForOrderBot(
         where: { id: orderIdLocal },
         data: { status: "PARTIALLY_REFUNDED" },
       });
+      await notifyOrderStatusChange(orderIdLocal, "PARTIALLY_REFUNDED", "PROCESSING");
       orderStatus = "PARTIALLY_REFUNDED";
     } else {
       await prisma.orderItem.update({
@@ -633,6 +639,7 @@ export async function submitReceiptForOrderBot(
         where: { id: orderIdLocal },
         data: { status: "PROCESSING" },
       });
+      await notifyOrderStatusChange(orderIdLocal, "PROCESSING", "PAID");
       orderStatus = "PROCESSING";
     }
 
@@ -654,6 +661,7 @@ export async function submitReceiptForOrderBot(
       where: { id: orderIdLocal },
       data: { status: "MANUAL_REVIEW" },
     });
+    await notifyOrderStatusChange(orderIdLocal, "MANUAL_REVIEW", "PAID");
     await prisma.orderItem.update({
       where: { id: item.id },
       data: {

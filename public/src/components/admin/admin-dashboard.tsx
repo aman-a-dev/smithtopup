@@ -14,6 +14,8 @@ import {
   IconRefresh,
   IconTrash,
   IconSend,
+  IconBuildingBank,
+  IconTrendingUp,
 } from "@tabler/icons-react";
 import { Bar, BarChart, CartesianGrid, XAxis } from "recharts";
 
@@ -123,6 +125,29 @@ function fadeUp(index: number) {
 const chartConfig = {
   count: { label: "Orders", color: "var(--chart-1)" },
 } satisfies ChartConfig;
+
+function componentStatus(data: Record<string, unknown>, names: string[]) {
+  const components = Array.isArray(data.components) ? data.components : [];
+  const found = components.find((component) => {
+    if (!component || typeof component !== "object") return false;
+    const name = String((component as Record<string, unknown>).name ?? "").toLowerCase();
+    return names.some((candidate) => name.includes(candidate));
+  }) as Record<string, unknown> | undefined;
+  return {
+    status: String(found?.status ?? "unknown"),
+    responseMs: typeof found?.responseMs === "number" ? found.responseMs : null,
+  };
+}
+
+const WALLET_COMPONENTS = [
+  { key: "telebirr", label: "Telebirr", image: "/telebirr.png", match: ["telebirr"] },
+  { key: "kaafi", label: "Kaafi", image: "/kaafi.png", match: ["kaafi"] },
+  { key: "coopay", label: "COOPay", image: "/coopay.png", match: ["cbe birr", "coopay"] },
+] as const;
+
+function statusLabel(status: string) {
+  return status === "operational" ? "Operational" : status === "slow" ? "Slow" : status === "down" ? "Down" : "Unknown";
+}
 
 export function AdminDashboard({ stats }: AdminDashboardProps) {
   const router = useRouter();
@@ -416,6 +441,74 @@ export function AdminDashboard({ stats }: AdminDashboardProps) {
           </Card>
         </motion.div>
       </div>
+
+      {/* ── Requested links.et wallet statuses ── */}
+      <motion.div {...fadeUp(kpis.length + 2)} className="min-w-0">
+        <Card className="min-w-0">
+          <CardHeader className="pb-3">
+            <CardTitle className="flex items-center gap-1.5 text-sm">
+              <IconBuildingBank className="size-4 text-muted-foreground" />
+              Payment wallets
+            </CardTitle>
+            <CardDescription>Live provider status from links.et</CardDescription>
+          </CardHeader>
+          <CardContent className="grid grid-cols-1 gap-2 pt-0 sm:grid-cols-3">
+            {WALLET_COMPONENTS.map((wallet) => {
+              const info = stats.linksEt.ok ? componentStatus(stats.linksEt.data, wallet.match as unknown as string[]) : null;
+              const status = info?.status ?? "unavailable";
+              return (
+                <div key={wallet.key} className="flex items-center gap-3 rounded-lg border p-3">
+                  <img src={wallet.image} alt="" className="size-9 rounded-md object-contain" />
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium">{wallet.label}</p>
+                    <p className={cn("text-xs", status === "operational" ? "text-emerald-600 dark:text-emerald-400" : status === "slow" ? "text-amber-600 dark:text-amber-400" : "text-destructive")}>
+                      {stats.linksEt.ok ? statusLabel(status) : "Unavailable"}
+                      {info?.responseMs != null ? ` · ${info.responseMs} ms` : ""}
+                    </p>
+                  </div>
+                </div>
+              );
+            })}
+          </CardContent>
+        </Card>
+      </motion.div>
+
+      {/* ── Shop2Topup profit monitoring ── */}
+      <motion.div {...fadeUp(kpis.length + 3)} className="min-w-0">
+        <Card className="min-w-0">
+          <CardHeader className="pb-3">
+            <CardTitle className="flex items-center gap-1.5 text-sm">
+              <IconTrendingUp className="size-4 text-muted-foreground" />
+              Shop2Topup profit monitoring
+            </CardTitle>
+            <CardDescription>Completed sales only · rates: {stats.profitMonitoring.ok ? `${stats.profitMonitoring.data.actualUsdRateEtb} / ${stats.profitMonitoring.data.shop2topupUsdRateEtb} ETB per USD` : "configured in environment"}</CardDescription>
+          </CardHeader>
+          <CardContent className="pt-0">
+            {stats.profitMonitoring.ok ? (
+              <div className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
+                {[
+                  ["USD deposited*", `$${stats.profitMonitoring.data.totalUsdDeposited.toFixed(2)}`],
+                  ["Actual investment", formatPrice(stats.profitMonitoring.data.totalActualInvestmentEtb)],
+                  ["Current wallet", `$${stats.profitMonitoring.data.currentShop2topupBalanceUsd.toFixed(2)}`],
+                  ["Successful sales", formatPrice(stats.profitMonitoring.data.totalSuccessfulSalesEtb)],
+                  ["USD spent", `$${stats.profitMonitoring.data.totalUsdSpent.toFixed(6)}`],
+                  ["Actual product cost", formatPrice(stats.profitMonitoring.data.totalActualProductCostsEtb)],
+                  ["Actual gross profit", formatPrice(stats.profitMonitoring.data.actualGrossProfitEtb)],
+                  ["Shop valuation profit", formatPrice(stats.profitMonitoring.data.shop2topupValuationProfitEtb)],
+                ].map(([label, value]) => (
+                  <div key={label} className="rounded-lg border p-3">
+                    <p className="text-xs text-muted-foreground">{label}</p>
+                    <p className="mt-1 font-semibold tabular-nums">{value}</p>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <Empty><EmptyHeader><EmptyTitle>Unavailable</EmptyTitle><EmptyDescription>{stats.profitMonitoring.error}</EmptyDescription></EmptyHeader></Empty>
+            )}
+            {stats.profitMonitoring.ok ? <p className="mt-3 text-[11px] text-muted-foreground">* Deposited USD is derived as current wallet plus consumed provider USD because the existing schema has no wallet-deposit ledger. Wallet deposits are not counted as product expenses.</p> : null}
+          </CardContent>
+        </Card>
+      </motion.div>
 
       {/* ── Orders by status chart ── */}
       <motion.div {...fadeUp(kpis.length + 2)} className="min-w-0">

@@ -107,3 +107,16 @@ export const EMOJI_ID = {
   check: "5920052658743283381",
   star: "5874948844935974490",
 } as const;
+
+export const PREMIUM_EMOJI_OPTIONS = [
+  { key: "check", label: "Check", value: EMOJI.check },
+  { key: "warning", label: "Warning", value: EMOJI.warning },
+  { key: "money", label: "Money", value: EMOJI.money },
+  { key: "gift", label: "Gift", value: EMOJI.gift },
+  { key: "party", label: "Party", value: EMOJI.party },
+  { key: "sparkles", label: "Sparkles", value: EMOJI.sparkles },
+  { key: "bell", label: "Bell", value: EMOJI.bell },
+  { key: "box", label: "Box", value: EMOJI.box },
+  { key: "link", label: "Link", value: EMOJI.link },
+  { key: "clock", label: "Clock", value: EMOJI.clock },
+] as const;

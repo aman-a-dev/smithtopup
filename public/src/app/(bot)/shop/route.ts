@@ -2,6 +2,7 @@ import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { refundedReceiptIdentifier } from "@/lib/receipt-redaction";
 import { Prisma } from "@/generated/prisma/client";
 import { bot } from "@/bot/bot";
+import { EMOJI } from "@/bot/emoji";
 import prisma from "@/lib/prisma";
 
 export const runtime = "nodejs";
@@ -221,7 +222,7 @@ export async function POST(request: Request): Promise<Response> {
 
       let message: string | null = null;
       if (orderStatus === "COMPLETED") {
-        message = `✅ <b>Order completed</b>\nOrder: <code>${escapeHtml(updatedOrder.reference)}</code>`;
+        message = `${EMOJI.check} <b>Order completed</b>\nOrder: <code>${escapeHtml(updatedOrder.reference)}</code>`;
         if (data.vouchers?.length) {
           const codes = data.vouchers.map((voucher) =>
             `<code>${escapeHtml(voucher.code)}</code>`,
@@ -229,7 +230,7 @@ export async function POST(request: Request): Promise<Response> {
           message += `\n\nYour voucher code(s):\n${codes}`;
         }
       } else if (orderStatus === "REFUNDED" || orderStatus === "PARTIALLY_REFUNDED") {
-        message = `↩️ <b>Order ${orderStatus === "REFUNDED" ? "refunded" : "partially refunded"}</b>\nOrder: <code>${escapeHtml(updatedOrder.reference)}</code>`;
+        message = `${EMOJI.money} <b>Order ${orderStatus === "REFUNDED" ? "refunded" : "partially refunded"}</b>\nOrder: <code>${escapeHtml(updatedOrder.reference)}</code>`;
       }
 
       return {

@@ -1,6 +1,7 @@
 import "server-only";
 import prisma from "@/lib/prisma";
 import { TELEGRAM_BOT_USERNAME, REFERRAL_REWARD_ETB } from "./constants"
+import { notifyReferralUpdate } from "@/lib/telegram"
 
 
 
@@ -12,7 +13,7 @@ export async function attributeReferral(
 ) {
   if (!isNewRegistration || !inviterTelegramId || invitedTelegramId === inviterTelegramId) return false;
 
-  return prisma.$transaction(async (tx) => {
+  const attributed = await prisma.$transaction(async (tx) => {
     const [invited, inviter] = await Promise.all([
       tx.user.findUnique({ where: { telegramId: invitedTelegramId }, select: { id: true, referredById: true } }),
       tx.user.findUnique({ where: { telegramId: inviterTelegramId }, select: { id: true } }),
@@ -31,6 +32,8 @@ export async function attributeReferral(
     });
     return true;
   });
+  if (attributed) await notifyReferralUpdate(inviterTelegramId);
+  return attributed;
 }
 
 export function getReferralBotUsername() {

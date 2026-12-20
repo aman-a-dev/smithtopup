@@ -33,6 +33,8 @@ import { Prisma } from "@/generated/prisma/client";
 import { refundedReceiptIdentifier } from "@/lib/receipt-redaction";
 import { ensureProviderCanCover, invalidateProviderBalanceCache } from "@/lib/provider-balance";
 import { bot } from "@/bot/bot";
+import { getProfitMonitoring, type ProfitMonitoring } from "@/lib/profit-monitoring";
+import { countTelegramCharacters, notifyOrderStatusChange, sanitizeTelegramHtml } from "@/lib/telegram";
 
 // ─────────────────────────────────────────────
 // Shared helpers
@@ -141,6 +143,7 @@ export interface DashboardStats {
   recentPayments: DashboardRecentPayment[];
   shop2topup: ProviderResult<AccountInfo>;
   linksEt: ProviderResult<Record<string, unknown>>;
+  profitMonitoring: ProviderResult<ProfitMonitoring>;
 }
 
 /** Race a promise against a hard timeout. Prevents a slow provider from
@@ -183,6 +186,7 @@ export async function getDashboardStats(): Promise<DashboardStats> {
     recentPaymentsRaw,
     shop2topup,
     linksEt,
+    profitMonitoring,
   ] = await Promise.all([
     prisma.user.count(),
     prisma.order.count(),
@@ -241,6 +245,7 @@ export async function getDashboardStats(): Promise<DashboardStats> {
       4_000,
       "links.et",
     ),
+    withTimeout(getProfitMonitoring(), 5_000, "profit monitoring"),
   ]);
 
   return {
@@ -264,6 +269,7 @@ export async function getDashboardStats(): Promise<DashboardStats> {
     ) as unknown as DashboardRecentPayment[],
     shop2topup,
     linksEt,
+    profitMonitoring,
   };
 }
 
@@ -1782,7 +1788,7 @@ const broadcastSchema = z.object({
     .string()
     .trim()
     .min(10, "Message must be at least 10 characters.")
-    .max(1000, "Message must be at most 500 characters."),
+    .max(5000, "Message is too long."),
   excludeUserIds: z.array(z.string().min(1)).optional(),
 });
 
@@ -1825,6 +1831,9 @@ export async function broadcastAnnouncement(
   }
 
   const { title, message, excludeUserIds } = parsed.data;
+  if (countTelegramCharacters(message) > 1000) {
+    return { ok: false, error: "Message must be at most 1000 characters (premium emoji tags count as their fallback glyph)." };
+  }
 
   // Load every user that isn't excluded. `excludeUserIds` holds Prisma
   // User.id values (not Telegram IDs), matching the schema's primary key.
@@ -1845,9 +1854,10 @@ export async function broadcastAnnouncement(
 
   // Bold title on its own line, then the message body. HTML escape the
   // user-typed pieces so a stray `<` doesn't break Telegram's parser.
+  const safeMessage = sanitizeTelegramHtml(message);
   const payload = title
-    ? `<b>${escapeHtml(title)}</b>\n\n${escapeHtml(message)}`
-    : escapeHtml(message);
+    ? `<b>${escapeHtml(title)}</b>\n\n${safeMessage}`
+    : safeMessage;
 
   const PER_MESSAGE_DELAY_MS = 40; // ≈25 msgs/sec
   const BATCH_SIZE = 25;
@@ -2123,6 +2133,8 @@ export async function updateAdminOrderStatus(input: { orderId: string; status: O
   }).safeParse(input);
   if (!parsed.success) return { ok: false as const, error: "Invalid order status." };
   try {
+    const before = await prisma.order.findUnique({ where: { id: parsed.data.orderId }, select: { id: true, status: true } });
+    if (!before) return { ok: false as const, error: "Order not found." };
     await prisma.$transaction(async (tx) => {
       const order = await tx.order.update({ where: { id: parsed.data.orderId }, data: { status: parsed.data.status }, select: { id: true } });
       if (parsed.data.status === "REFUNDED") {
@@ -2130,6 +2142,7 @@ export async function updateAdminOrderStatus(input: { orderId: string; status: O
         if (payment) await tx.payment.update({ where: { id: payment.id }, data: { receiptReference: refundedReceiptIdentifier(payment.id, payment.receiptReference), providerRaw: Prisma.DbNull } });
       }
     });
+    await notifyOrderStatusChange(parsed.data.orderId, parsed.data.status, before.status);
     revalidatePath("/admin/orders");
     revalidatePath("/admin/payments");
     revalidatePath("/admin");
