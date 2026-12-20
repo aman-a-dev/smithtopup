@@ -32,8 +32,25 @@ export async function showHowToUse(ctx: BotContext) {
     "",
     `<b>Telegram Mini App</b>`,
     "If the bot has an <b>Open App</b> or menu button, tap it to open the Mini App. Browse the catalog there, select a product, enter the requested player details, review the order, and follow the payment instructions shown at checkout. You can return to the bot to check order status or get support.",
+
+    "",
+    "━━━━━━━━━━━━━━━━━━",
+    "",
+
+    `${EMOJI.info} <b>Smith Top Up እንዴት መጠቀም ይቻላል?</b>`,
+    "",
+    `<b>Telegram Bot</b>`,
+    "1. <b>Products</b> የሚለውን ይጫኑ፣ የምርት ምድብና ምርት ይምረጡ፣ ከዚያ የተጫዋችዎን ወይም የአካውንትዎን መረጃ ያስገቡ።",
+    "2. የታየውን የተጫዋችና የምርት መረጃ ያረጋግጡ እና የክፍያ ደንቦችን ይቀበሉ።",
+    "3. ከሚደገፉት የክፍያ ዘዴዎች በአንዱ ይክፈሉ። ሲጠየቁም የክፍያ ደረሰኙን ወይም ሊንኩን ይላኩ።",
+    "4. የትዕዛዝዎን ሂደት <b>Orders</b> ውስጥ ይከታተሉ። የክፍያ መረጃዎችን ደግሞ <b>Payments</b> ውስጥ ያገኛሉ።",
+    "5. የአካውንትዎን መረጃ ለማየት <b>Profile</b>፣ የግብዣ ሊንክዎንና ሽልማቶችን ለማግኘት <b>Referrals</b>፣ እገዛ ከፈለጉ ደግሞ <b>Support</b> ይጠቀሙ።",
+    "",
+    `<b>Telegram Mini App</b>`,
+    "ቦቱ ውስጥ <b>Open App</b> ወይም Menu የሚል ቁልፍ ካለ ይጫኑት። Mini App ውስጥ የሚፈልጉትን ምርት ይምረጡ፣ የተጫዋችዎን መረጃ ያስገቡ፣ ትዕዛዝዎን ያረጋግጡ እና በክፍያ ጊዜ የሚታዩትን መመሪያዎች ይከተሉ። የትዕዛዝዎን ሁኔታ ለማየት ወይም እገዛ ለማግኘት ወደ ቦቱ መመለስ ይችላሉ።",
     "",
     `${EMOJI.shield} Questions? Contact ${SUPPORTLINK}`,
+    `<i>ጥያቄ አለዎት? እገዛ ለማግኘት ${SUPPORTLINK} ያግኙን።</i>`,
   ];
   await safeEditOrSend(
     ctx,
