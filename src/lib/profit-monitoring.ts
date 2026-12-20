@@ -45,7 +45,7 @@ export interface ProfitMonitoring {
  * partial-refund orders are intentionally excluded.
  */
 export async function getProfitMonitoring(): Promise<ProfitMonitoring> {
-  const actualRate = rate("ACTUAL_USD_RATE_ETB", "197");
+  const actualRate = rate("ACTUAL_USD_RATE_ETB", "196");
   const shopRate = rate("SHOP2TOPUP_USD_RATE_ETB", "200");
   const [account, orders] = await Promise.all([
     import("@/lib/shop2topup").then(async ({ getAccount }) => {
