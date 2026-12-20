@@ -176,7 +176,7 @@ async function showReferrals(ctx: BotContext) {
   ]);
 
   const botUsername = getReferralBotUsername();
-  const referralLink = `https://t.me/${botUsername}?start=ref_${user.telegramId}`;
+  const referralLink = `https://t.me/${botUsername}?startapp=${user.telegramId}`;
 
   await safeEditOrSend(
     ctx,
