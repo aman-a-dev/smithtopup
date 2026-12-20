@@ -31,6 +31,7 @@ export const EMOJI = {
   star: `<tg-emoji emoji-id="5874948844935974490">⭐️</tg-emoji>`,
   bolt: `<tg-emoji emoji-id="5843553939672274145">⚡️</tg-emoji>`,
   diamond: `<tg-emoji emoji-id="5807465992363710697">💎</tg-emoji>`,
+  smile: `<tg-emoji emoji-id="5354889508674360491">😀</tg-emoji>`,
 
   // ── Taj_Mehyar (brand accents) ──
   crown: `<tg-emoji emoji-id="5769547529993588669">👑</tg-emoji>`,

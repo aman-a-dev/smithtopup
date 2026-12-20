@@ -26,7 +26,7 @@ function escapeHtml(value: string) {
 }
 
 const WELCOME_HTML = [
-  `${EMOJI.crown} <b>Welcome to Smith Top Up</b> `,
+  `${EMOJI.crown} <b>Welcome to Smith Top Up</b> ${EMOJI.smile}`,
   "",
   `${EMOJI.logo} ስላም  እንኳን ወደ SMITH BOT በሰላም መጡ ${EMOJI.logo}`,
   "",
