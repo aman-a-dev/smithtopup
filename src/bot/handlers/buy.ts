@@ -407,7 +407,7 @@ async function handleConfirm(ctx: BotContext) {
     `<tg-emoji emoji-id="5884047767512290267">📩</tg-emoji> <b>Send one of these:</b>`,
     `• The full Telebirr, ebirr kaffi, ebirr coopy SMS`,
     "",
-    `<tg-emoji emoji-id="6255910249362885846">⚠️</tg-emoji> ክፍያውን እንደፈጸሙ ከ Telebirr (127) or Ebirr kaffi, Ebirr coppy የሚደርስዎትን የ SMS መልእክት ኮፒ(copy) ያደረጉትን ሙሉ መልእክት እዚህ በመላክ ትዕዛዝዎን ወዲያውኑ ይቀበሉ✅`,
+    `<tg-emoji emoji-id="6255910249362885846">⚠️</tg-emoji> ክፍያውን እንደፈጸሙ ከ Telebirr (127) or Ebirr kaffi, Ebirr coppy የሚደርስዎትን የ SMS መልእክት ኮፒ(copy) ያደረጉትን ሙሉ መልእክት እዚህ በመላክ ትዕዛዝዎን ወዲያውኑ ይቀበሉ`,
     `<i>(This order will expire in 30 minutes)</i> <tg-emoji emoji-id="5456432998092133477">❗</tg-emoji>`,
     "",
     `• Only the transaction link from that SMS or Full SMS`,
