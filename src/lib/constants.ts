@@ -65,3 +65,7 @@ export const MIN_RECEIPT_DATE_ISO = "2026-12-07T19:29:48+03:00";
 
 export const TELEGRAM_BOT_USERNAME = "@smithtopupgame"
 export const REFERRAL_REWARD_ETB = 3;
+
+
+export const ACTUAL_USD_RATE_ETB = 197
+export const SHOP2TOPUP_USD_RATE_ETB = 200
