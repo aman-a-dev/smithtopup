@@ -388,18 +388,35 @@ async function handleConfirm(ctx: BotContext) {
     pendingAmountEtb: created.totalAmountEtb,
   });
 
+
+
   const payText = [
-    `${EMOJI.diamond} <b>Complete payment</b>`,
+    `<tg-emoji emoji-id="6217685925191750376">✅</tg-emoji> <b>SMITH TOP UP PAYMENT METHOD</b> <tg-emoji emoji-id="5981136177548235329">✔️</tg-emoji>`,
     "",
     `<b>Pay ${formatPrice(created.totalAmountEtb)} or more (extra is a tip) to:</b>`,
-    `${EMOJI.geoPin} <code>${PAYMENTNUMBER}</code> — <b>${PAYMENTNAME.join(" or ")}</b>`,
     "",
-    `<b>Methods:</b> <tg-emoji emoji-id='5960632377339285724'>💸</tg-emoji> Telebirr, <tg-emoji emoji-id='5960523624472385611'>💸</tg-emoji> COOPay Ebirr, or Kaafi Ebirr. After paying, reply with the payment message or receipt URL.`,
+    `<tg-emoji emoji-id="5960523624472385611">🏦</tg-emoji> <b>E-birr kaffi</b> <tg-emoji emoji-id="5873204392429096339">⌨</tg-emoji> <code>${PAYMENTNUMBER}</code>`,
+    `              <b>Name</b> <tg-emoji emoji-id="5873204392429096339">⌨</tg-emoji> Meki Mohammad`,
+    "",
+    `<tg-emoji emoji-id="5796401744292354501">🏦</tg-emoji> <b>E-birr coopy</b> <tg-emoji emoji-id="5873204392429096339">⌨</tg-emoji> <code>${PAYMENTNUMBER}</code>`,
+    `              <b>Name</b> <tg-emoji emoji-id="5873204392429096339">⌨</tg-emoji> Smith esmael yared`,
+    "",
+    `<tg-emoji emoji-id="5796366529855494419">🏦</tg-emoji> <b>TELE BIRR</b> <tg-emoji emoji-id="5873204392429096339">⌨</tg-emoji> <code>${PAYMENTNUMBER}</code>`,
+    `              <b>Name</b> <tg-emoji emoji-id="5873204392429096339">⌨</tg-emoji> meki mohammed`,
+    "",
+    `<tg-emoji emoji-id="5884047767512290267">📩</tg-emoji> <b>Send one of these:</b>`,
+    `• The full Telebirr, ebirr kaffi, ebirr coopy SMS`,
+    "",
+    `<tg-emoji emoji-id="6255910249362885846">⚠️</tg-emoji> ክፍያውን እንደፈጸሙ ከ Telebirr (127) or Ebirr kaffi, Ebirr coppy የሚደርስዎትን የ SMS መልእክት ኮፒ(copy) ያደረጉትን ሙሉ መልእክት እዚህ በመላክ ትዕዛዝዎን ወዲያውኑ ይቀበሉ✅`,
+    `<i>(This order will expire in 30 minutes)</i> <tg-emoji emoji-id="5456432998092133477">❗</tg-emoji>`,
+    "",
+    `• Only the transaction link from that SMS or Full SMS`,
+    "",
+    `<b>Only the Full message or TX url (link) from your real payment — not a sample.</b>`,
     "",
     `${EMOJI.file} <b>Order ref:</b> <code>${created.reference}</code>`,
-    "",
-    `${EMOJI.info} <b>Supported:</b> <tg-emoji emoji-id='5960632377339285724'>💸</tg-emoji> Telebirr, <tg-emoji emoji-id='5960523624472385611'>💸</tg-emoji> COOPay Ebirr, and Kaafi Ebirr. Paste the payment message or receipt URL.`,
   ].join("\n");
+
   const gifUrl = publicUrl("pay.gif");
   await safeEditOrSend(
     ctx,
