@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { Bot } from "grammy";
 import prisma from "@/lib/prisma";
 import { formatPrice } from "@/lib/utils";
@@ -6,6 +7,7 @@ import type { BotContext, FlowField } from "../context";
 import {
   confirmPlayerKeyboard,
   paymentKeyboard,
+  quantityKeyboard,
   successKeyboard,
   navRow,
   termsKeyboard,
@@ -22,6 +24,9 @@ import {
 } from "@/actions/bot";
 import { humanStatus } from "../helpers/format";
 import { extractReceiptUrlFromInput, receiptProviderLabel } from "@/lib/receipt-url";
+
+const MAX_PURCHASE_QUANTITY = 99;
+
 // ─────────────────────────────────────────────
 // Entry
 // ─────────────────────────────────────────────
@@ -29,7 +34,7 @@ import { extractReceiptUrlFromInput, receiptProviderLabel } from "@/lib/receipt-
 export async function startBuyFlow(
   ctx: BotContext,
   productId: string,
-  opts: { productPage?: number } = {},
+  opts: { productPage?: number; quantity?: number } = {},
 ) {
   const product = await prisma.product.findFirst({
     where: { id: productId, isActive: true, inStock: true },
@@ -80,7 +85,7 @@ export async function startBuyFlow(
   }
 
   setFlow(ctx, {
-    step: "enter-player-id",
+    step: opts.quantity === undefined ? "choose-quantity" : "enter-player-id",
     bigCategoryId: product.category.bigCategory.id,
     bigCategoryName: product.category.bigCategory.name,
     categoryId: product.categoryId,
@@ -91,10 +96,15 @@ export async function startBuyFlow(
     requirementFields: flowFields,
     requirements: {},
     currentFieldIndex: 0,
-    quantity: 1,
+    quantity: opts.quantity ?? 1,
+    quantitySelectionId: opts.quantity === undefined ? randomUUID() : undefined,
   });
 
-  await askForField(ctx, 0, product.name, Number(product.sellPriceEtb));
+  if (opts.quantity === undefined) {
+    await showQuantitySelector(ctx);
+  } else {
+    await askForField(ctx, 0, product.name, Number(product.sellPriceEtb));
+  }
 }
 
 // ─────────────────────────────────────────────
@@ -124,7 +134,7 @@ async function startVoucherPurchase(
   }
 
   setFlow(ctx, {
-    step: "confirm-terms",
+    step: "choose-quantity",
     bigCategoryId: product.category.bigCategory.id,
     bigCategoryName: product.category.bigCategory.name,
     categoryId: product.categoryId,
@@ -133,9 +143,10 @@ async function startVoucherPurchase(
     productId: product.id,
     productName: product.name,
     quantity: 1,
+    quantitySelectionId: randomUUID(),
     requirements: {},
   });
-  await showCheckoutTerms(ctx);
+  await showQuantitySelector(ctx);
 }
 
 
@@ -147,15 +158,125 @@ function escapeHtml(value: string) {
   return value.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]!);
 }
 
+async function showQuantitySelector(ctx: BotContext) {
+  const flow = ctx.session.flow;
+  if (!flow || flow.step !== "choose-quantity" || !flow.productId) return;
+
+  const product = await prisma.product.findFirst({
+    where: { id: flow.productId, isActive: true, inStock: true },
+    select: { name: true, sellPriceEtb: true },
+  });
+
+  if (!product) {
+    resetFlow(ctx);
+    await safeEditOrSend(
+      ctx,
+      `${EMOJI.warning} <b>Product not found or unavailable.</b>`,
+      navRow(),
+    );
+    return;
+  }
+
+  const quantity = Math.max(
+    1,
+    Math.min(MAX_PURCHASE_QUANTITY, Math.trunc(flow.quantity ?? 1)),
+  );
+  const selectionId = flow.quantitySelectionId;
+  if (!selectionId) {
+    resetFlow(ctx);
+    await safeEditOrSend(ctx, `${EMOJI.warning} <b>This quantity picker has expired. Please choose the product again.</b>`, navRow());
+    return;
+  }
+  if (quantity !== flow.quantity) setFlow(ctx, { ...flow, quantity });
+
+  const unitPrice = Number(product.sellPriceEtb);
+  const text = [
+    `${EMOJI.box} <b>${escapeHtml(product.name)}</b>`,
+    "",
+    `${EMOJI.money} <b>Unit price:</b> ${formatPrice(unitPrice)}`,
+    `${EMOJI.shoppingBag} <b>Quantity:</b> ${quantity}`,
+    `${EMOJI.diamond} <b>Total:</b> ${formatPrice(unitPrice * quantity)}`,
+    "",
+    "<b>Choose a quantity with − and +, then continue.</b>",
+  ].join("\n");
+
+  await safeEditOrSend(ctx, text, quantityKeyboard(quantity, selectionId));
+}
+
+async function handleQuantityChange(ctx: BotContext, delta: -1 | 1, selectionId: string) {
+  const flow = ctx.session.flow;
+  if (!flow || flow.step !== "choose-quantity" || flow.quantitySelectionId !== selectionId) {
+    await ctx.answerCallbackQuery({ text: "This quantity picker has expired." });
+    return;
+  }
+
+  const current = Math.max(
+    1,
+    Math.min(MAX_PURCHASE_QUANTITY, Math.trunc(flow.quantity ?? 1)),
+  );
+  const next = Math.max(1, Math.min(MAX_PURCHASE_QUANTITY, current + delta));
+  if (next === current) {
+    await ctx.answerCallbackQuery({
+      text: delta < 0 ? "Minimum quantity is 1." : `Maximum quantity is ${MAX_PURCHASE_QUANTITY}.`,
+    });
+    return;
+  }
+
+  await ctx.answerCallbackQuery();
+  setFlow(ctx, { ...flow, quantity: next });
+  await showQuantitySelector(ctx);
+}
+
+async function handleQuantityConfirm(ctx: BotContext, selectionId: string) {
+  const flow = ctx.session.flow;
+  if (!flow || flow.step !== "choose-quantity" || !flow.productId || flow.quantitySelectionId !== selectionId) {
+    await ctx.answerCallbackQuery({ text: "This quantity picker has expired." });
+    return;
+  }
+
+  const product = await prisma.product.findFirst({
+    where: { id: flow.productId, isActive: true, inStock: true },
+    select: { name: true, productType: true, sellPriceEtb: true },
+  });
+  if (!product) {
+    await ctx.answerCallbackQuery();
+    resetFlow(ctx);
+    await safeEditOrSend(
+      ctx,
+      `${EMOJI.warning} <b>Product not found or unavailable.</b>`,
+      navRow(),
+    );
+    return;
+  }
+
+  const quantity = Math.max(
+    1,
+    Math.min(MAX_PURCHASE_QUANTITY, Math.trunc(flow.quantity ?? 1)),
+  );
+  await ctx.answerCallbackQuery();
+
+  if (product.productType === "VOUCHER") {
+    const nextFlow = { ...flow, productName: product.name, quantity, step: "confirm-terms" as const };
+    setFlow(ctx, nextFlow);
+    await showCheckoutTerms(ctx);
+    return;
+  }
+
+  const nextFlow = { ...flow, productName: product.name, quantity, step: "enter-player-id" as const };
+  setFlow(ctx, nextFlow);
+  await askForField(ctx, 0, product.name, Number(product.sellPriceEtb));
+}
+
 async function createVoucherAfterTerms(ctx: BotContext, flow: NonNullable<BotContext["session"]["flow"]>) {
   const user = ctx.state.user;
   if (!user || !flow.productId) return;
-  const created = await createAwaitingOrderBot({ userId: user.id, productId: flow.productId, quantity: 1, requirements: {} });
+  const quantity = flow.quantity ?? 1;
+  const created = await createAwaitingOrderBot({ userId: user.id, productId: flow.productId, quantity, requirements: {} });
   if (!created.ok) { resetFlow(ctx); await safeEditOrSend(ctx, `${EMOJI.warning} <b>${created.error}</b>`, navRow()); return; }
   setFlow(ctx, { ...flow, step: "enter-receipt", pendingOrderId: created.orderId, pendingOrderReference: created.reference, pendingAmountEtb: created.totalAmountEtb });
   const payText = [
     `${EMOJI.diamond} <b>Complete payment</b>`, "",
-    `${EMOJI.gift} <b>You're buying 1× ${escapeHtml(flow.productName ?? "voucher")}</b> — a digital voucher.`, "",
+    `${EMOJI.gift} <b>You're buying ${quantity}× ${escapeHtml(flow.productName ?? "voucher")}</b> — digital voucher${quantity === 1 ? "" : "s"}.`, "",
     `<b>Pay ${formatPrice(created.totalAmountEtb)} or more (extra is a tip) to:</b>`,
     `${EMOJI.geoPin} <code>${PAYMENTNUMBER}</code> — <b>${PAYMENTNAME.join(" or ")}</b>`, "",
     `<b>Methods:</b> <tg-emoji emoji-id='5960632377339285724'>💸</tg-emoji>  Telebirr,<tg-emoji emoji-id='5960523624472385611'>💸</tg-emoji> COOPay Ebirr, or Kaafi Ebirr. After paying, reply with the payment message or receipt URL.`, "",
@@ -184,8 +305,10 @@ async function askForField(
   const caption = [
     `${EMOJI.sparkles} <b>Enter delivery details</b>`,
     "",
-    `${EMOJI.box} <b>Package:</b> ${productName}`,
-    `${EMOJI.money} <b>Price:</b> ${formatPrice(priceEtb)}`,
+    `${EMOJI.box} <b>Package:</b> ${escapeHtml(productName)}`,
+    `${EMOJI.money} <b>Unit price:</b> ${formatPrice(priceEtb)}`,
+    `${EMOJI.shoppingBag} <b>Quantity:</b> ${flow.quantity ?? 1}`,
+    `${EMOJI.diamond} <b>Total:</b> ${formatPrice(priceEtb * (flow.quantity ?? 1))}`,
     "",
     `<b>Please enter</b> ${field.label}.`,
   ].join("\n");
@@ -303,6 +426,7 @@ async function verifyPlayer(
   const lines = [
     `${EMOJI.check} <b>Player ID verified</b>`,
     "",
+    `${EMOJI.box} <b>Package:</b> ${escapeHtml(flow.productName ?? "Product")} × ${flow.quantity ?? 1}`,
     `${EMOJI.profile} <b>Name:</b> ${result.player.name}`,
     `${EMOJI.tag} <b>ID:</b> <code>${result.player.id}</code>`,
     result.player.region
@@ -393,6 +517,7 @@ async function handleConfirm(ctx: BotContext) {
   const payText = [
     `<tg-emoji emoji-id="6217685925191750376">✅</tg-emoji> <b>SMITH TOP UP PAYMENT METHOD</b> <tg-emoji emoji-id="5981136177548235329">✔️</tg-emoji>`,
     "",
+    `${EMOJI.box} <b>${escapeHtml(flow.productName ?? "Product")} × ${flow.quantity ?? 1}</b>`,
     `<b>Pay ${formatPrice(created.totalAmountEtb)} or more (extra is a tip) to:</b>`,
     "",
     `<tg-emoji emoji-id="5960523624472385611">🏦</tg-emoji> <b>E-birr kaffi</b> <tg-emoji emoji-id="5873204392429096339">⌨</tg-emoji> <code>${PAYMENTNUMBER}</code>`,
@@ -542,6 +667,9 @@ async function handleReceiptInput(ctx: BotContext, text: string) {
 // ─────────────────────────────────────────────
 
 export function registerBuy(bot: Bot<BotContext>) {
+  bot.callbackQuery(/^buy:quantity:decrease:([0-9a-f-]{36})$/i, (ctx) => handleQuantityChange(ctx, -1, ctx.match[1]!));
+  bot.callbackQuery(/^buy:quantity:increase:([0-9a-f-]{36})$/i, (ctx) => handleQuantityChange(ctx, 1, ctx.match[1]!));
+  bot.callbackQuery(/^buy:quantity:confirm:([0-9a-f-]{36})$/i, (ctx) => handleQuantityConfirm(ctx, ctx.match[1]!));
   bot.callbackQuery("payment:guide", async (ctx) => {
     await ctx.answerCallbackQuery();
     await ctx.reply(PAYMENT_GUIDE_TEXT);

@@ -99,6 +99,19 @@ export function productsKeyboard(
   return kb;
 }
 
+export function quantityKeyboard(quantity: number, selectionId: string): InlineKeyboard {
+  return new InlineKeyboard()
+    .text("−", `buy:quantity:decrease:${selectionId}`)
+    .text(String(quantity), "noop")
+    .text("+", `buy:quantity:increase:${selectionId}`)
+    .row()
+    .text("Continue", `buy:quantity:confirm:${selectionId}`).icon(EMOJI_ID.confirm)
+    .row()
+    .text("Back", "nav:back").icon(EMOJI_ID.back)
+    .text("Cancel", "nav:cancel").icon(EMOJI_ID.cancel)
+    .text("Home", "nav:home").icon(EMOJI_ID.home);
+}
+
 export function confirmPlayerKeyboard(): InlineKeyboard {
   return new InlineKeyboard()
     .text("Confirm", "buy:confirm").icon(EMOJI_ID.confirm).row()

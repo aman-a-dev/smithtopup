@@ -35,6 +35,7 @@ async function handleBack(ctx: BotContext) {
         await showProducts(ctx);
       }
       return;
+    case "choose-quantity":
     case "enter-player-id":
       if (flow.categoryId) {
         await showCategoryProducts(ctx, flow.categoryId, flow.productPage ?? 1);
@@ -56,6 +57,7 @@ async function handleBack(ctx: BotContext) {
         const { startBuyFlow } = await import("./buy");
         await startBuyFlow(ctx, flow.productId, {
           productPage: flow.productPage,
+          quantity: flow.quantity,
         });
       }
       return;

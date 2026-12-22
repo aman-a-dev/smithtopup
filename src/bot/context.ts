@@ -5,6 +5,7 @@ export type FlowStep =
   | "browsing-big-categories" // level 1: list of BigCategories
   | "browsing-categories" // level 2: Categories within a BigCategory
   | "browsing-products" // level 3: Products within a Category
+  | "choose-quantity"
   | "enter-player-id"
   | "confirm-player"
   | "confirm-terms"
@@ -31,6 +32,7 @@ export type FlowData = {
   productId?: string;
   productName?: string;
   quantity?: number;
+  quantitySelectionId?: string;
   requirementFields?: FlowField[];
   requirements?: Record<string, string>;
   currentFieldIndex?: number;
