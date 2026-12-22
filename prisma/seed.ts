@@ -9,17 +9,13 @@ import {
 import { RequirementDataType } from "@/generated/prisma/enums";
 
 // ── Configuration ────────────────────────────────────────
-// Only these shop2topup big categories will be seeded.
-// Provider IDs taken from the shop2topup catalog:
-//   eFootball Coin / eFootball                  → 2041
-//   Blood Strike                                → 241
-//   Call of Duty                                → 2060
-//   Call of Duty Mobile                         → 260
-//   Roblox Robux                                → 1042
-//   FC Mobile Points / EA FC Mobile             → 266
-//   FC Mobile Points (alt listing) / EA FC      → 1043
-//   Mobile Legends: Bang Bang                   → 264
-const TARGET_BIG_CATEGORY_IDS = [2041, 241, 2060, 260, 1042, 266, 1043, 264];
+// Only Roblox Robux (provider ID 1042) is seeded.
+const TARGET_BIG_CATEGORY_IDS = [1042];
+
+// Only these category provider IDs are seeded under the big category.
+// Note: the request mentioned "only 1 category with id 7119 and 2740" —
+// both are included here. If only one should be seeded, remove the other.
+const TARGET_CATEGORY_IDS = [7119, 2740];
 
 // 1 USD = 200 ETB (hardcoded per project policy — swap for a live rate source later)
 const USD_TO_ETB = 200;
@@ -29,9 +25,6 @@ function usdToEtb(usd: number): number {
 }
 
 // ── Raw API shapes ───────────────────────────────────────
-// The shop2topup client’s typed interfaces are not always
-// aligned with the live API envelope. We parse raw JSON
-// ourselves and tolerate multiple shapes.
 interface RawBigCategory {
   id: number;
   name: string;
@@ -62,9 +55,6 @@ interface RawRequirementField {
   select_options?: string[] | null;
 }
 
-// Pulls an array out of a response, trying (in order):
-// the given key at top level, the whole `data` field (if array),
-// and the given key nested inside `data`.
 function extractArray<T>(res: unknown, key: string): T[] {
   const obj = res as Record<string, unknown> | null | undefined;
   if (!obj) return [];
@@ -95,7 +85,6 @@ function mapRequirementDataType(
   }
 }
 
-// Small delay helper so we don’t hammer the provider API across many categories
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function seedRequirementFields(
@@ -262,19 +251,38 @@ async function seedBigCategory(
     bigCategoryId: bigCategory.id,
     forUI: true,
   });
-  const categories = extractArray<RawCategory>(categoriesRes, "categories");
+  const allCategories = extractArray<RawCategory>(categoriesRes, "categories");
 
-  console.log(`  fetched ${categories.length} categories`);
+  console.log(`  fetched ${allCategories.length} categories total`);
+
+  // Restrict to the target category provider IDs only.
+  const categories = allCategories.filter((c) =>
+    TARGET_CATEGORY_IDS.includes(Number(c.id)),
+  );
+
+  const foundIds = new Set(categories.map((c) => Number(c.id)));
+  for (const id of TARGET_CATEGORY_IDS) {
+    if (!foundIds.has(id)) {
+      console.warn(
+        `  ! Category ${id} was not found under big category ${bigCategory.id}.`,
+      );
+    }
+  }
+
+  console.log(
+    `  seeding ${categories.length} of ${TARGET_CATEGORY_IDS.length} target categories: ${categories.map((c) => `${c.name} (${c.id})`).join(", ") || "(none)"
+    }`,
+  );
 
   for (let i = 0; i < categories.length; i++) {
     await seedCategory(bigCategoryRow.id, categories[i], i);
-    await sleep(150); // be polite to the provider API
+    await sleep(150);
   }
 }
 
 async function main() {
   console.log(
-    "Fetching big categories from shop2topup (filtered to target provider IDs)...",
+    `Fetching big categories from shop2topup (filtered to ${TARGET_BIG_CATEGORY_IDS.join(", ")})...`,
   );
 
   const rawRes = await getBigCategories(true);
@@ -295,8 +303,7 @@ async function main() {
   }
 
   console.log(
-    `Found ${bigCategories.length} of ${TARGET_BIG_CATEGORY_IDS.length} target big categories: ${bigCategories.map((bc) => `${bc.name} (${bc.id})`).join(", ") ||
-    "(none)"
+    `Found ${bigCategories.length} of ${TARGET_BIG_CATEGORY_IDS.length} target big categories: ${bigCategories.map((bc) => `${bc.name} (${bc.id})`).join(", ") || "(none)"
     }`,
   );
 

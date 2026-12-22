@@ -39,9 +39,9 @@ const WELCOME_HTML = [
   `${EMOJI.profile} <b>Profile — Account overview</b>`,
   `${EMOJI.shield} <b>Support — Contact customer assistance</b>`,
   "",
-  `${EMOJI.bell} <b>Channel:</b> <u>${CHANNELLINK}</u>`,
-  `${EMOJI.people} <b>Group:</b> <u>${GROUPLINK}</u>`,
-  `${EMOJI.shield} <b>Support:</b> <u>${SUPPORTLINK}</u>`,
+  `${EMOJI.bell} <b>Channel:</b> <u>${CHANNELLINK}</u> ${EMOJI.ohh}`,
+  `${EMOJI.people} <b>Group:</b> <u>${GROUPLINK}</u>  ${EMOJI.here}`,
+  `${EMOJI.shield} <b>Support:</b> <u>${SUPPORTLINK}</u>  ${EMOJI.lets}`,
   "",
   `${EMOJI.bolt} <b>ፈጣን አውቶሜትድ አቅርቦት እና 100% ዋስትና ያለው አገልግሎት።</b>`,
 ].join("\n");

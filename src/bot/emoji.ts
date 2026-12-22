@@ -28,13 +28,16 @@ export const EMOJI = {
   warning: `<tg-emoji emoji-id="5258474669769497337">⚠️</tg-emoji>`,
   info: `<tg-emoji emoji-id="5258503720928288433">ℹ️</tg-emoji>`,
   settings: `<tg-emoji emoji-id="5258420634785947640">⚙️</tg-emoji>`,
-  star: `<tg-emoji emoji-id="5874948844935974490">⭐️</tg-emoji>`,
+  star: `<tg-emoji emoji-id="6028477497518068483">⭐️</tg-emoji>`,
   bolt: `<tg-emoji emoji-id="5843553939672274145">⚡️</tg-emoji>`,
   diamond: `<tg-emoji emoji-id="5807465992363710697">💎</tg-emoji>`,
   mene: `<tg-emoji emoji-id="5354889508674360491">😀</tg-emoji>`,
+  ohh: `<tg-emoji emoji-id="5391090636961099009">😀</tg-emoji>`,
+  here: `<tg-emoji emoji-id="5435893060028345073">😀</tg-emoji>`,
+  lets: `<tg-emoji emoji-id="5217449524410199951">😀</tg-emoji>`,
 
   // ── Taj_Mehyar (brand accents) ──
-  crown: `<tg-emoji emoji-id="5769547529993588669">👑</tg-emoji>`,
+  crown: `<tg-emoji emoji-id="5816539591812845173">👑</tg-emoji>`,
   gem: `<tg-emoji emoji-id="5767137507879685567">💎</tg-emoji>`,
   money: `<tg-emoji emoji-id="5990147899403539264">💰</tg-emoji>`,
   shield: `<tg-emoji emoji-id="6028551194861899805">🛡</tg-emoji>`,
