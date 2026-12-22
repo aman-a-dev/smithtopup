@@ -60,6 +60,11 @@ export async function safeEditOrSend(
         }
         return;
       }
+      await ctx.editMessageText(text, {
+        parse_mode: "HTML",
+        reply_markup: keyboard,
+      });
+      return;
     } catch (err) {
       // Skip — the edit succeeded but Telegram considers it a no-op.
       if (
