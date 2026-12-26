@@ -104,7 +104,7 @@ export default function AdminProductsPage() {
     <div className="space-y-6 mx-5 my-3">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="font-heading text-2xl font-semibold">Products</h1>
+          <h1 className="font-heading text-xl font-extrabold sm:text-2xl">Products</h1>
           <p className="text-sm text-muted-foreground">
             Every product with all scalar fields. Edit sell price inline or open details.
           </p>

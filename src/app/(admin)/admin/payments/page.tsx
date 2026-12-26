@@ -103,7 +103,7 @@ export default function AdminPaymentsPage() {
     <div className="space-y-6 mx-5 my-3">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="font-heading text-2xl font-semibold">Payments</h1>
+          <h1 className="font-heading text-xl font-extrabold sm:text-2xl">Payments</h1>
           <p className="text-sm text-muted-foreground">
             Every payment with all scalar fields. Open the linked order via the row action.
           </p>
@@ -202,7 +202,7 @@ export default function AdminPaymentsPage() {
                   <TableRow key={p.id}>
                     <TableCell className="font-mono text-[10px] text-muted-foreground"><span className="inline-flex items-center gap-1">{p.id.slice(-8)}<CopyValue value={p.id} label="Copy payment ID" /></span></TableCell>
                     <TableCell className="font-mono text-xs font-medium">{p.receiptReference}</TableCell>
-                    <TableCell className="font-mono text-[10px] text-muted-foreground"><span className="inline-flex items-center gap-1">{p.order.id.slice(-8)}<CopyValue value={p.order.id} label="Copy order ID" /></span></TableCell>
+                    <TableCell className="font-mono text-[10px] text-muted-foreground"><span className="inline-flex items-center gap-1">{(p.order?.id ?? p.manualOrder?.id ?? "—").slice(-8)}<CopyValue value={p.order?.id ?? p.manualOrder?.id ?? ""} label="Copy order ID" /></span>{p.kind === "manual" ? <Badge variant="secondary" className="ml-1">Manual</Badge> : null}</TableCell>
                     <TableCell className="text-right font-medium tabular-nums">{formatPrice(p.amountEtb)}</TableCell>
                     <TableCell>
                       <span className="inline-flex items-center gap-2 whitespace-nowrap text-xs">
@@ -266,19 +266,35 @@ export default function AdminPaymentsPage() {
         onOpenChange={(next) => { setDetailsOpen(next); if (!next) setSelectedPaymentId(null); }}
         onUpdated={reloadAll} />
 
-      <RelationDialog<AdminPayment["order"]>
-        open={!!orderPayment}
-        onOpenChange={(next) => { if (!next) setOrderPayment(null); }}
-        title={`Linked order · ${orderPayment?.order.reference ?? ""}`}
-        description="The order this payment belongs to."
-        columns={[
-          { key: "reference", header: "Reference", render: (r) => r.reference },
-          { key: "status", header: "Status", render: (r) => <OrderStatusBadge status={r.status} /> },
-          { key: "total", header: "Total ETB", align: "right", render: (r) => formatPrice(r.totalAmountEtb) },
-        ]}
-        rows={orderPayment ? [orderPayment.order] : null}
-        emptyMessage="No linked order."
-      />
+      {orderPayment?.order ? (
+        <RelationDialog<NonNullable<AdminPayment["order"]>>
+          open={!!orderPayment}
+          onOpenChange={(next) => { if (!next) setOrderPayment(null); }}
+          title={`Linked order · ${orderPayment.order.reference}`}
+          description="The order this payment belongs to."
+          columns={[
+            { key: "reference", header: "Reference", render: (r) => r.reference },
+            { key: "status", header: "Status", render: (r) => <OrderStatusBadge status={r.status} /> },
+            { key: "total", header: "Total ETB", align: "right", render: (r) => formatPrice(r.totalAmountEtb) },
+          ]}
+          rows={orderPayment ? [orderPayment.order] : null}
+          emptyMessage="No linked order."
+        />
+      ) : (
+        <RelationDialog<{ reference: string; productName: string; totalAmountEtb: number }>
+          open={!!orderPayment}
+          onOpenChange={(next) => { if (!next) setOrderPayment(null); }}
+          title={`Linked manual order · ${orderPayment?.manualOrder?.reference ?? ""}`}
+          description="The manual order this payment belongs to."
+          columns={[
+            { key: "reference", header: "Reference", render: (r) => r.reference },
+            { key: "product", header: "Product", render: (r) => r.productName },
+            { key: "total", header: "Total ETB", align: "right", render: (r) => formatPrice(r.totalAmountEtb) },
+          ]}
+          rows={orderPayment?.manualOrder ? [orderPayment.manualOrder] : null}
+          emptyMessage="No linked manual order."
+        />
+      )}
     </div>
   );
 }

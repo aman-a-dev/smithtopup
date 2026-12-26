@@ -1,5 +1,6 @@
 import { InlineKeyboard, Keyboard } from "grammy";
 import { EMOJI_ID } from "./emoji";
+import { PAYMENT_METHODS } from "@/lib/payment-methods";
 
 // ── Reply keyboard (persistent) — labels are plain, icons are premium ──
 export const replyMainMenu = new Keyboard()
@@ -144,4 +145,34 @@ export function termsKeyboard(): InlineKeyboard {
   return new InlineKeyboard()
     .text("Agree & continue", "terms:accept").icon(EMOJI_ID.confirm)
     .text("Cancel", "terms:cancel").icon(EMOJI_ID.cancel);
+}
+
+/** Bank picker for the bot. Premium emoji icons on each button; the
+ * currently chosen bank gets a check. Detection from the receipt URL
+ * still wins if the customer pastes a receipt from another bank. */
+export function paymentMethodKeyboard(selected?: string | null): InlineKeyboard {
+  const kb = new InlineKeyboard();
+  for (const m of PAYMENT_METHODS) {
+    const label = selected === m.key ? `✓ ${m.label}` : m.label;
+    const btn = kb.text(label, `paymethod:${m.key}`);
+    if (m.premiumEmojiId) btn.icon(m.premiumEmojiId);
+    kb.row();
+  }
+  kb.text("Payment guide", "payment:guide").row()
+    .text("Cancel", "nav:cancel").icon(EMOJI_ID.cancel)
+    .text("Home", "nav:home").icon(EMOJI_ID.home);
+  return kb;
+}
+
+export function manualQuantityKeyboard(quantity: number, selectionId: string): InlineKeyboard {
+  return new InlineKeyboard()
+    .text("−", `mbuy:quantity:decrease:${selectionId}`)
+    .text(String(quantity), "noop")
+    .text("+", `mbuy:quantity:increase:${selectionId}`)
+    .row()
+    .text("Continue", `mbuy:quantity:confirm:${selectionId}`).icon(EMOJI_ID.confirm)
+    .row()
+    .text("Back", "nav:back").icon(EMOJI_ID.back)
+    .text("Cancel", "nav:cancel").icon(EMOJI_ID.cancel)
+    .text("Home", "nav:home").icon(EMOJI_ID.home);
 }

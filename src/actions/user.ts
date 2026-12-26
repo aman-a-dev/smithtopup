@@ -258,12 +258,15 @@ export async function getUserPayments() {
 
   const data = await prisma.payment.findMany({
     where: {
-      order: { userId: user.id },
+      OR: [{ order: { userId: user.id } }, { manualOrder: { userId: user.id } }],
     },
     orderBy: { createdAt: "desc" },
     include: {
       order: {
         include: { items: { include: { product: { select: { name: true } } } } },
+      },
+      manualOrder: {
+        select: { id: true, reference: true, productName: true, quantity: true },
       },
     },
   });
@@ -595,6 +598,9 @@ const submitReceiptSchema = z.object({
   receiptInput: z
     .string()
     .min(1, "Paste a supported receipt URL, or a message containing its URL."),
+  // Optional bank the customer picked in the UI. Auto-detection from the
+  // receipt URL always wins — this never gates verification.
+  chosenMethod: z.string().optional(),
 });
 
 export type DeliveredVoucher = {

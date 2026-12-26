@@ -323,6 +323,9 @@ const submitReceiptSchema = z.object({
   userId: z.string().min(1),
   orderId: z.string().min(1),
   receiptInput: z.string().min(1),
+  // Optional bank picked in the bot. Auto-detection from the receipt URL
+  // always wins — this never gates verification.
+  chosenMethod: z.string().optional(),
 });
 
 export type DeliveredVoucherBot = {

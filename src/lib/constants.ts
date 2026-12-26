@@ -67,5 +67,5 @@ export const TELEGRAM_BOT_USERNAME = "@smithtopupgame"
 export const REFERRAL_REWARD_ETB = 3;
 
 
-export const ACTUAL_USD_RATE_ETB = 197
+export const ACTUAL_USD_RATE_ETB = 196
 export const SHOP2TOPUP_USD_RATE_ETB = 200

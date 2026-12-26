@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import {
-  getAllUsers,
+  getAllUsersPaginated,
   getUserDetails,
   getUserReferrals,
   deleteUser,
@@ -71,6 +71,9 @@ export default function AdminUsersPage() {
   const [error, setError] = useState<string | null>(null);
   const [searchInput, setSearchInput] = useState("");
   const [activeSearch, setActiveSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
   const [detailsUserId, setDetailsUserId] = useState<string | null>(null);
   const [detailsName, setDetailsName] = useState("");
   const [detailsOpen, setDetailsOpen] = useState(false);
@@ -84,17 +87,24 @@ export default function AdminUsersPage() {
   const [referralsLoading, setReferralsLoading] = useState(false);
   const [referralsError, setReferralsError] = useState<string | null>(null);
 
-  const load = useCallback(async (query: string) => {
+  const load = useCallback(async (query: string, pageNum = 1) => {
     setLoading(true); setError(null);
     try {
-      const result = await getAllUsers(query || undefined);
-      setUsers(result as unknown as AdminUser[]);
+      const result = await getAllUsersPaginated({
+        search: query || undefined,
+        page: pageNum,
+        pageSize: 25,
+      });
+      setUsers(result.users as unknown as AdminUser[]);
+      setTotal(result.total);
+      setTotalPages(result.totalPages);
+      setPage(result.page);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load users.");
     } finally { setLoading(false); }
   }, []);
 
-  useEffect(() => { void load(activeSearch); }, [load, activeSearch]);
+  useEffect(() => { const t = setTimeout(() => void load(activeSearch, page), 0); return () => clearTimeout(t); }, [load, activeSearch, page]);
 
   const loadRelation = useCallback(async (userId: string) => {
     setRelationLoading(true); setRelationError(null);
@@ -119,19 +129,21 @@ export default function AdminUsersPage() {
   };
 
   const onSubmit = (e: React.FormEvent) => {
-    e.preventDefault(); setActiveSearch(searchInput.trim());
+    e.preventDefault();
+    setPage(1);
+    setActiveSearch(searchInput.trim());
   };
 
   return (
     <div className="space-y-6 mx-5 my-3">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="font-heading text-2xl font-semibold">Users</h1>
+          <h1 className="font-heading text-xl font-extrabold sm:text-2xl">Users</h1>
           <p className="text-sm text-muted-foreground">
             Every account with all scalar fields. Relations open in dialogs.
           </p>
         </div>
-        <Button variant="outline" size="sm" onClick={() => void load(activeSearch)} disabled={loading}>
+        <Button variant="outline" size="sm" onClick={() => void load(activeSearch, page)} disabled={loading}>
           <IconRefresh className="size-4" /> Refresh
         </Button>
       </div>
@@ -156,7 +168,7 @@ export default function AdminUsersPage() {
         <Empty>
           <EmptyHeader><EmptyTitle>Couldn&apos;t load users</EmptyTitle><EmptyDescription>{error}</EmptyDescription></EmptyHeader>
           <EmptyContent>
-            <Button variant="outline" onClick={() => void load(activeSearch)}>
+            <Button variant="outline" onClick={() => void load(activeSearch, page)}>
               <IconRefresh className="size-4" /> Retry
             </Button>
           </EmptyContent>
@@ -232,7 +244,7 @@ export default function AdminUsersPage() {
                         label={`user ${user.name ?? user.telegramId}`}
                         description="Deleting a user with orders will be refused by the database. Remove their orders first."
                         onDelete={() => deleteUser(user.id)}
-                        onDeleted={() => void load(activeSearch)}
+                        onDeleted={() => void load(activeSearch, page)}
                       />
                     </div>
                   </TableCell>
@@ -240,6 +252,35 @@ export default function AdminUsersPage() {
               ))}
             </TableBody>
           </Table>
+        </div>
+      )}
+
+      {!loading && !error && users && users.length > 0 && (
+        <div className="flex flex-col items-center justify-between gap-3 sm:flex-row">
+          <p className="text-sm text-muted-foreground">
+            Showing {(page - 1) * 25 + 1}–{Math.min(page * 25, total)} of {total} users
+          </p>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={page <= 1 || loading}
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+            >
+              Previous
+            </Button>
+            <span className="text-sm tabular-nums">
+              Page {page} of {totalPages}
+            </span>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={page >= totalPages || loading}
+              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+            >
+              Next
+            </Button>
+          </div>
         </div>
       )}
 

@@ -19,7 +19,6 @@ import {
   type Category,
   type SubCategory,
   type OrderItem,
-  type PriceInfo,
 } from "@/lib/shop2topup";
 import { getStatus as getLinksEtStatus } from "@/lib/payment";
 import type {
@@ -28,13 +27,15 @@ import type {
   PaymentProvider,
   ProductType,
   UserRole,
+  ManualOrderStatus,
 } from "@/generated/prisma/enums";
 import { Prisma } from "@/generated/prisma/client";
 import { refundedReceiptIdentifier } from "@/lib/receipt-redaction";
 import { ensureProviderCanCover, invalidateProviderBalanceCache } from "@/lib/provider-balance";
 import { bot } from "@/bot/bot";
 import { getProfitMonitoring, type ProfitMonitoring } from "@/lib/profit-monitoring";
-import { countTelegramCharacters, notifyOrderStatusChange, sanitizeTelegramHtml } from "@/lib/telegram";
+import { countTelegramCharacters, notifyManualOrderStatusChange, notifyOrderStatusChange, sanitizeTelegramHtml } from "@/lib/telegram";
+import { checkLowBalanceAndAlertAdmins } from "@/lib/low-balance-alerts";
 
 // ─────────────────────────────────────────────
 // Shared helpers
@@ -102,6 +103,8 @@ export interface DashboardCounts {
   totalProducts: number;
   activeProducts: number;
   reviewPayments: number;
+  totalManualOrders: number;
+  pendingManualOrders: number;
 }
 
 export interface DashboardOrderStatusBreakdown {
@@ -128,7 +131,12 @@ export interface DashboardRecentPayment {
   order: {
     reference: string;
     user: { name: string | null; username: string | null };
-  };
+  } | null;
+  manualOrder: {
+    reference: string;
+    productName: string;
+    user: { name: string | null; username: string | null };
+  } | null;
 }
 
 export type ProviderResult<T> =
@@ -187,6 +195,8 @@ export async function getDashboardStats(): Promise<DashboardStats> {
     shop2topup,
     linksEt,
     profitMonitoring,
+    totalManualOrders,
+    pendingManualOrders,
   ] = await Promise.all([
     prisma.user.count(),
     prisma.order.count(),
@@ -229,6 +239,13 @@ export async function getDashboardStats(): Promise<DashboardStats> {
             user: { select: { name: true, username: true } },
           },
         },
+        manualOrder: {
+          select: {
+            reference: true,
+            productName: true,
+            user: { select: { name: true, username: true } },
+          },
+        },
       },
     }),
     // External providers — hard timeout so a downed API can't hang the page.
@@ -246,7 +263,13 @@ export async function getDashboardStats(): Promise<DashboardStats> {
       "links.et",
     ),
     withTimeout(getProfitMonitoring(), 5_000, "profit monitoring"),
+    prisma.manualOrder.count(),
+    prisma.manualOrder.count({ where: { status: { in: ["PAID", "PROCESSING"] } } }),
   ]);
+
+  // Fire-and-forget: alert admins if the provider wallet crossed a low
+  // threshold ($5 / $3 / $1.50). Never blocks or fails the dashboard.
+  void checkLowBalanceAndAlertAdmins().catch(() => undefined);
 
   return {
     counts: {
@@ -255,6 +278,8 @@ export async function getDashboardStats(): Promise<DashboardStats> {
       totalProducts,
       activeProducts,
       reviewPayments,
+      totalManualOrders,
+      pendingManualOrders,
     },
     revenueEtb: Number(verifiedRevenue._sum.amountEtb ?? 0),
     ordersByStatus: ordersByStatusRaw.map((row) => ({
@@ -270,7 +295,7 @@ export async function getDashboardStats(): Promise<DashboardStats> {
     shop2topup,
     linksEt,
     profitMonitoring,
-  };
+  } as DashboardStats;
 }
 
 // ─────────────────────────────────────────────
@@ -289,7 +314,7 @@ export async function getAllUsers(search?: string, limit: number = 50) {
         { telegramId: { contains: search, mode: "insensitive" as const } },
       ],
     }
-    : undefined;
+    : {};
 
   const users = await prisma.user.findMany({
     where,
@@ -301,6 +326,44 @@ export async function getAllUsers(search?: string, limit: number = 50) {
   });
 
   return serializeDecimals(users);
+}
+
+/** Paginated users for the admin users page (keeps the old getAllUsers API). */
+export async function getAllUsersPaginated(params: {
+  search?: string;
+  page?: number;
+  pageSize?: number;
+} = {}) {
+  await requireAdminSession();
+  const page = Math.max(1, Math.trunc(params.page ?? 1));
+  const pageSize = Math.min(100, Math.max(1, Math.trunc(params.pageSize ?? 25)));
+  const search = params.search?.trim() || undefined;
+  const where = search
+    ? {
+        OR: [
+          { name: { contains: search, mode: "insensitive" as const } },
+          { username: { contains: search, mode: "insensitive" as const } },
+          { telegramId: { contains: search, mode: "insensitive" as const } },
+        ],
+      }
+    : {};
+  const [users, total] = await Promise.all([
+    prisma.user.findMany({
+      where,
+      orderBy: { createdAt: "desc" },
+      skip: (page - 1) * pageSize,
+      take: pageSize,
+      include: { _count: { select: { orders: true, favourites: true } } },
+    }),
+    prisma.user.count({ where }),
+  ]);
+  return {
+    users: serializeDecimals(users),
+    total,
+    page,
+    pageSize,
+    totalPages: Math.max(1, Math.ceil(total / pageSize)),
+  };
 }
 
 /** All accounts invited by a user; available to admins only. */
@@ -675,7 +738,7 @@ export async function retryShop2TopupOrder(input: { orderId: string }) {
     const chargedAmount = providerOrder.charged_amount;
     const unitPrice = chargedAmount
       ? (Number(chargedAmount) / item.quantity).toFixed(6)
-      : undefined;
+      : {};
     const storedResponse = retryHistory
       ? { currentAttempt: providerOrder, previousAttempt: retryHistory }
       : providerOrder;
@@ -808,6 +871,9 @@ export interface AdminPayment {
   failureReason: string | null;
   createdAt: string;
   updatedAt: string;
+  orderId: string | null;
+  manualOrderId: string | null;
+  kind: "order" | "manual";
   order: {
     id: string;
     reference: string;
@@ -819,15 +885,37 @@ export interface AdminPayment {
       username: string | null;
       telegramId: string;
     };
-  };
+  } | null;
+  manualOrder: {
+    id: string;
+    reference: string;
+    status: ManualOrderStatus;
+    totalAmountEtb: number;
+    productName: string;
+    user: {
+      id: string;
+      name: string | null;
+      username: string | null;
+      telegramId: string;
+    };
+  } | null;
 }
 
 export interface AdminPaymentDetails extends AdminPayment {
   providerRaw: unknown;
-  order: AdminPayment["order"] & {
+  order: (AdminPayment["order"] & {
     createdAt: string;
     items: AdminOrderItem[];
-  };
+  }) | null;
+  manualOrder: (AdminPayment["manualOrder"] & {
+    createdAt: string;
+    quantity: number;
+    unitPriceEtb: number;
+    email: string | null;
+    username: string | null;
+    password: string | null;
+    adminNote: string | null;
+  }) | null;
 }
 
 export interface GetAllPaymentsParams {
@@ -892,6 +980,11 @@ export async function getAllPayments(
           user: { telegramId: { contains: search, mode: "insensitive" } },
         },
       },
+      { manualOrder: { reference: { contains: search, mode: "insensitive" } } },
+      { manualOrder: { productName: { contains: search, mode: "insensitive" } } },
+      { manualOrder: { user: { name: { contains: search, mode: "insensitive" } } } },
+      { manualOrder: { user: { username: { contains: search, mode: "insensitive" } } } },
+      { manualOrder: { user: { telegramId: { contains: search, mode: "insensitive" } } } },
     ];
   }
 
@@ -928,13 +1021,36 @@ export async function getAllPayments(
             },
           },
         },
+        manualOrder: {
+          select: {
+            id: true,
+            reference: true,
+            status: true,
+            totalAmountEtb: true,
+            productName: true,
+            user: {
+              select: {
+                id: true,
+                name: true,
+                username: true,
+                telegramId: true,
+              },
+            },
+          },
+        },
       },
     }),
     prisma.payment.count({ where }),
   ]);
 
+  const serialized = serializeDecimals(payments) as unknown as Array<
+    Omit<AdminPayment, "kind"> & { orderId: string | null; manualOrderId: string | null }
+  >;
   return {
-    payments: serializeDecimals(payments) as unknown as AdminPayment[],
+    payments: serialized.map((p) => ({
+      ...p,
+      kind: p.manualOrder ? ("manual" as const) : ("order" as const),
+    })),
     total,
   };
 }
@@ -985,12 +1101,40 @@ export async function getPaymentDetails(
           },
         },
       },
+      manualOrder: {
+        select: {
+          id: true,
+          reference: true,
+          status: true,
+          totalAmountEtb: true,
+          productName: true,
+          quantity: true,
+          unitPriceEtb: true,
+          email: true,
+          username: true,
+          password: true,
+          adminNote: true,
+          createdAt: true,
+          user: {
+            select: {
+              id: true,
+              name: true,
+              username: true,
+              telegramId: true,
+            },
+          },
+        },
+      },
     },
   });
 
   if (!payment) throw new Error("Payment not found.");
 
-  return serializeDecimals(payment) as unknown as AdminPaymentDetails;
+  const serialized = serializeDecimals(payment) as unknown as AdminPaymentDetails;
+  return {
+    ...serialized,
+    kind: serialized.manualOrder ? ("manual" as const) : ("order" as const),
+  };
 }
 
 /** Counts per payment status, for the stat pills at the top of the page. */
@@ -1037,7 +1181,7 @@ export async function verifyPaymentManually(
 
   const payment = await prisma.payment.findUnique({
     where: { id: parsed.data.paymentId },
-    select: { id: true, status: true, orderId: true },
+    select: { id: true, status: true, orderId: true, manualOrderId: true },
   });
 
   if (!payment) {
@@ -1047,23 +1191,27 @@ export async function verifyPaymentManually(
     return { ok: false as const, error: "Payment is already verified." };
   }
 
-  await prisma.$transaction([
-    prisma.payment.update({
+  const manualBefore = payment.manualOrderId
+    ? await prisma.manualOrder.findUnique({ where: { id: payment.manualOrderId }, select: { status: true } })
+    : null;
+  await prisma.$transaction(async (tx) => {
+    await tx.payment.update({
       where: { id: payment.id },
-      data: {
-        status: "VERIFIED",
-        verifiedAt: new Date(),
-        failureReason: null,
-      },
-    }),
-    prisma.order.update({
-      where: { id: payment.orderId },
-      data: { status: "PAID" },
-    }),
-  ]);
+      data: { status: "VERIFIED", verifiedAt: new Date(), failureReason: null },
+    });
+    if (payment.orderId) {
+      await tx.order.update({ where: { id: payment.orderId }, data: { status: "PAID" } });
+    } else if (payment.manualOrderId) {
+      await tx.manualOrder.update({ where: { id: payment.manualOrderId }, data: { status: "PAID" } });
+    }
+  });
+  if (payment.manualOrderId) {
+    await notifyManualOrderStatusChange(payment.manualOrderId, "PAID", manualBefore?.status ?? null);
+  }
 
   revalidatePath("/admin/payments");
   revalidatePath("/admin/orders");
+  revalidatePath("/admin/manual-orders");
 
   return { ok: true as const };
 }
@@ -1092,7 +1240,7 @@ export async function rejectPaymentManually(
 
   const payment = await prisma.payment.findUnique({
     where: { id: parsed.data.paymentId },
-    select: { id: true, status: true, orderId: true },
+    select: { id: true, status: true, orderId: true, manualOrderId: true },
   });
 
   if (!payment) {
@@ -1105,22 +1253,27 @@ export async function rejectPaymentManually(
     };
   }
 
-  await prisma.$transaction([
-    prisma.payment.update({
+  const manualBefore = payment.manualOrderId
+    ? await prisma.manualOrder.findUnique({ where: { id: payment.manualOrderId }, select: { status: true } })
+    : null;
+  await prisma.$transaction(async (tx) => {
+    await tx.payment.update({
       where: { id: payment.id },
-      data: {
-        status: "FAILED",
-        failureReason: parsed.data.reason,
-      },
-    }),
-    prisma.order.update({
-      where: { id: payment.orderId },
-      data: { status: "CANCELLED" },
-    }),
-  ]);
+      data: { status: "FAILED", failureReason: parsed.data.reason },
+    });
+    if (payment.orderId) {
+      await tx.order.update({ where: { id: payment.orderId }, data: { status: "CANCELLED" } });
+    } else if (payment.manualOrderId) {
+      await tx.manualOrder.update({ where: { id: payment.manualOrderId }, data: { status: "FAILED" } });
+    }
+  });
+  if (payment.manualOrderId) {
+    await notifyManualOrderStatusChange(payment.manualOrderId, "FAILED", manualBefore?.status ?? null);
+  }
 
   revalidatePath("/admin/payments");
   revalidatePath("/admin/orders");
+  revalidatePath("/admin/manual-orders");
 
   return { ok: true as const };
 }
@@ -1670,8 +1823,20 @@ export async function deleteAllAwaitingPaymentOrders(): Promise<
 /**
  * Syncs provider pricing for every product that has a `providerItemId`.
  *
- * For each product, hits GET /catalog/subcategory/:itemId/price and
- * refreshes:
+ * Primary source: GET /catalog/subcategory/:itemId/price. The live API
+ * does NOT always nest the payload under `price` — it has been observed
+ * returning the price fields at the envelope root and under `data`
+ * (the same quirk already handled for /player/validate and for the
+ * catalog list endpoints via extractObject/extractArray). So the
+ * response is normalized across all three shapes before use.
+ *
+ * Fallback: if the price endpoint fails or returns no usable price for
+ * an item, the subcategory list endpoints (`/catalog/subcategories`,
+ * which carry `price` + `in_stock` per item) are fetched once and used
+ * for those items. This keeps a single misbehaving endpoint — or a
+ * locked-prices account — from failing the entire sync.
+ *
+ * Refreshes per product:
  *   • providerPriceUsd     ← unit_price (Decimal(10,6))
  *   • priceUpdatedAt       ← now
  *   • inStock              ← in_stock
@@ -1683,9 +1848,12 @@ export async function deleteAllAwaitingPaymentOrders(): Promise<
  *
  * Runs in batches of 5 to balance speed against the reseller API's rate
  * limits (the shop2topup client already retries 429s via Retry-After).
+ * Failures are collected with their reasons and returned (and logged)
+ * so a partial failure is diagnosable from the dashboard toast/server
+ * logs instead of a bare "166 failed".
  */
 export async function syncProductPrices(): Promise<
-  | { ok: true; updated: number; failed: number; total: number }
+  | { ok: true; updated: number; failed: number; total: number; errors?: string[] }
   | { ok: false; error: string }
 > {
   await requireAdminSession();
@@ -1710,7 +1878,89 @@ export async function syncProductPrices(): Promise<
 
   let updated = 0;
   let failed = 0;
+  const errors: string[] = [];
+  const noteFailure = (product: { name: string; providerItemId: number }, reason: string) => {
+    failed++;
+    if (errors.length < 5) errors.push(`${product.name} (#${product.providerItemId}): ${reason}`);
+    console.error(`[sync-prices] ${product.name} (#${product.providerItemId}) failed: ${reason}`);
+  };
   const now = new Date();
+
+  type NormalizedPrice = {
+    unitPrice: string;
+    originalPrice: string | null;
+    discountApplied: boolean;
+    inStock: boolean;
+    raw: Record<string, unknown>;
+  };
+
+  /** Accept `res.price`, `res.data.price`, `res.data` (flat), or the envelope root itself. */
+  function normalizePriceResponse(res: unknown): NormalizedPrice | null {
+    const raw = (res ?? {}) as Record<string, unknown>;
+    const candidates: Record<string, unknown>[] = [];
+    const add = (v: unknown) => {
+      if (v && typeof v === "object" && !Array.isArray(v)) candidates.push(v as Record<string, unknown>);
+    };
+    add(raw.price);
+    const data = raw.data as Record<string, unknown> | undefined;
+    if (data && typeof data === "object") {
+      add(data.price);
+      add(data);
+    }
+    add(raw);
+    for (const c of candidates) {
+      const unit = c.unit_price ?? c.price;
+      if (unit != null && unit !== "") {
+        return {
+          unitPrice: String(unit),
+          originalPrice:
+            c.original_price != null && c.original_price !== "" ? String(c.original_price) : null,
+          discountApplied: Boolean(c.discount_applied),
+          inStock: c.in_stock == null ? true : Boolean(c.in_stock),
+          raw: c,
+        };
+      }
+    }
+    return null;
+  }
+
+  // Fallback source, fetched lazily at most once: subcategory list prices.
+  let fallbackByItemId: Map<number, SubCategory> | null = null;
+  async function loadFallback(): Promise<Map<number, SubCategory>> {
+    if (fallbackByItemId) return fallbackByItemId;
+    const map = new Map<number, SubCategory>();
+    try {
+      const cats = extractArray<Category>(await getCategories(), "categories");
+      const categoryIds = cats.map((c) => c.id).filter((id) => Number.isFinite(id));
+      const lists = await Promise.all(
+        categoryIds.map(async (categoryId) => {
+          try {
+            return extractArray<SubCategory>(await getSubCategories(categoryId), "subcategories");
+          } catch {
+            return [] as SubCategory[];
+          }
+        }),
+      );
+      // Also try the unfiltered list in case category listing is unavailable.
+      if (lists.every((l) => l.length === 0)) {
+        try {
+          lists.push(extractArray<SubCategory>(await getSubCategories(), "subcategories"));
+        } catch {
+          /* keep empty */
+        }
+      }
+      for (const list of lists) {
+        for (const sub of list) {
+          const id = Number((sub as unknown as { item_id?: number }).item_id);
+          if (Number.isFinite(id)) map.set(id, sub);
+        }
+      }
+    } catch (err) {
+      console.error("[sync-prices] fallback subcategory load failed", err);
+    }
+    fallbackByItemId = map;
+    return map;
+  }
 
   const BATCH_SIZE = 5;
   for (let i = 0; i < products.length; i += BATCH_SIZE) {
@@ -1718,48 +1968,62 @@ export async function syncProductPrices(): Promise<
 
     await Promise.all(
       batch.map(async (product) => {
+        let price: NormalizedPrice | null = null;
+        let lastError = "";
         try {
           const response = await getSubCategoryPrice(product.providerItemId);
-          const price = (response as unknown as { price: PriceInfo }).price;
+          price = normalizePriceResponse(response);
+          if (!price) lastError = "price endpoint returned no unit_price";
+        } catch (err) {
+          lastError = errorMessage(err, "price request failed");
+        }
 
-          if (!price || !price.unit_price) {
-            failed++;
+        // Fallback: subcategory list carries price + in_stock per item.
+        if (!price) {
+          const fallback = await loadFallback();
+          const sub = fallback.get(product.providerItemId);
+          if (sub && sub.price != null && sub.price !== "") {
+            price = {
+              unitPrice: String(sub.price),
+              originalPrice: null,
+              discountApplied: false,
+              inStock: sub.in_stock == null ? true : Boolean(sub.in_stock),
+              raw: sub as unknown as Record<string, unknown>,
+            };
+          } else {
+            noteFailure(product, lastError || "no price from provider or subcategory list");
             return;
           }
+        }
 
+        try {
           // Prisma Decimal columns accept string / number / Decimal — pass
           // the raw provider string to preserve exact precision.
-          const unitPriceStr = String(price.unit_price);
-          const originalPriceStr =
-            price.original_price != null && price.original_price !== ""
-              ? String(price.original_price)
-              : null;
-
           await prisma.$transaction([
             prisma.product.update({
               where: { id: product.id },
               data: {
-                providerPriceUsd: unitPriceStr,
+                providerPriceUsd: price.unitPrice,
                 priceUpdatedAt: now,
-                inStock: Boolean(price.in_stock),
-                providerResponse: price as unknown as object,
+                inStock: price.inStock,
+                providerResponse: price.raw as unknown as object,
                 lastSyncedAt: now,
               },
             }),
             prisma.productPriceHistory.create({
               data: {
                 productId: product.id,
-                unitPriceUsd: unitPriceStr,
-                originalPriceUsd: originalPriceStr,
-                discountApplied: Boolean(price.discount_applied),
+                unitPriceUsd: price.unitPrice,
+                originalPriceUsd: price.originalPrice,
+                discountApplied: price.discountApplied,
                 capturedAt: now,
               },
             }),
           ]);
 
           updated++;
-        } catch {
-          failed++;
+        } catch (err) {
+          noteFailure(product, errorMessage(err, "database update failed"));
         }
       }),
     );
@@ -1770,7 +2034,7 @@ export async function syncProductPrices(): Promise<
   revalidatePath("/admin/catalog");
   revalidatePath("/");
 
-  return { ok: true, updated, failed, total };
+  return { ok: true, updated, failed, total, ...(errors.length ? { errors } : {}) };
 }
 
 // ─────────────────────────────────────────────
@@ -2033,6 +2297,10 @@ export async function getShop2TopupAccount(): Promise<
   const auth = await guardedRequireAdmin();
   if (!auth.ok) return auth;
 
+  // Whenever the wallet is read here, also check the $5/$3/$1.50
+  // low-balance thresholds and alert every admin once per crossing.
+  void checkLowBalanceAndAlertAdmins().catch(() => undefined);
+
   return withTimeout(
     (async () => {
       const res = await getAccount();
@@ -2172,4 +2440,305 @@ export async function updateAdminPaymentStatus(input: { paymentId: string; statu
   } catch (error) {
     return { ok: false as const, error: errorMessage(error, "Couldn't update payment status.") };
   }
+}
+
+// ─────────────────────────────────────────────
+// Manual products & orders (admin)
+// ─────────────────────────────────────────────
+
+const manualProductSchema = z.object({
+  name: z.string().trim().min(1).max(160),
+  description: z.string().trim().max(1000).optional(),
+  imageUrl: z.string().trim().max(500).optional(),
+  priceEtb: z.number().positive().max(10_000_000),
+  isActive: z.boolean().default(true),
+  sortOrder: z.number().int().min(0).max(9999).default(0),
+  icon: z.string().trim().max(32).optional(),
+  emojiId: z.string().trim().max(64).optional(),
+  requiresEmail: z.boolean().default(false),
+  requiresUsername: z.boolean().default(true),
+  requiresPassword: z.boolean().default(true),
+  isCategory: z.boolean().default(false),
+  parentId: z.string().min(1).nullable().optional(),
+});
+
+export async function getAdminManualProducts() {
+  await requireAdminSession();
+  const data = await prisma.manualProduct.findMany({
+    orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+    include: {
+      parent: { select: { id: true, name: true } },
+      _count: { select: { children: true, orders: true } },
+    },
+  });
+  return serializeDecimals(data);
+}
+
+export async function createManualProduct(input: z.infer<typeof manualProductSchema>) {
+  await requireAdminSession();
+  const parsed = manualProductSchema.safeParse(input);
+  if (!parsed.success) return { ok: false as const, error: parsed.error.issues[0]?.message ?? "Invalid input." };
+  const d = parsed.data;
+  if (d.parentId && d.parentId === "self") return { ok: false as const, error: "Invalid parent." };
+  try {
+    const created = await prisma.manualProduct.create({
+      data: {
+        name: d.name,
+        description: d.description?.trim() || null,
+        imageUrl: d.imageUrl?.trim() || null,
+        priceEtb: d.priceEtb,
+        isActive: d.isActive,
+        sortOrder: d.sortOrder,
+        icon: d.icon?.trim() || null,
+        emojiId: d.emojiId?.trim() || null,
+        requiresEmail: d.requiresEmail,
+        requiresUsername: d.requiresUsername,
+        requiresPassword: d.requiresPassword,
+        isCategory: d.isCategory,
+        parentId: d.parentId || null,
+      },
+    });
+    revalidatePath("/admin/manual-products");
+    revalidatePath("/");
+    return { ok: true as const, id: created.id };
+  } catch (error) {
+    return { ok: false as const, error: errorMessage(error, "Couldn't create manual product.") };
+  }
+}
+
+export async function updateManualProduct(input: { id: string } & z.infer<typeof manualProductSchema>) {
+  await requireAdminSession();
+  const parsed = z.object({ id: z.string().min(1) }).extend(manualProductSchema.shape).safeParse(input);
+  if (!parsed.success) return { ok: false as const, error: parsed.error.issues[0]?.message ?? "Invalid input." };
+  const d = parsed.data;
+  if (d.parentId === d.id) return { ok: false as const, error: "A product cannot be its own parent." };
+  try {
+    await prisma.manualProduct.update({
+      where: { id: d.id },
+      data: {
+        name: d.name,
+        description: d.description?.trim() || null,
+        imageUrl: d.imageUrl?.trim() || null,
+        priceEtb: d.priceEtb,
+        isActive: d.isActive,
+        sortOrder: d.sortOrder,
+        icon: d.icon?.trim() || null,
+        emojiId: d.emojiId?.trim() || null,
+        requiresEmail: d.requiresEmail,
+        requiresUsername: d.requiresUsername,
+        requiresPassword: d.requiresPassword,
+        isCategory: d.isCategory,
+        parentId: d.parentId || null,
+      },
+    });
+    revalidatePath("/admin/manual-products");
+    revalidatePath("/");
+    return { ok: true as const };
+  } catch (error) {
+    return { ok: false as const, error: errorMessage(error, "Couldn't update manual product.") };
+  }
+}
+
+export async function deleteManualProduct(id: string) {
+  await requireAdminSession();
+  const parsed = catalogDeleteSchema.safeParse({ id });
+  if (!parsed.success) return { ok: false as const, error: "Invalid id." };
+  try {
+    const orders = await prisma.manualOrder.count({ where: { manualProductId: parsed.data.id } });
+    if (orders > 0) return { ok: false as const, error: "This product has orders. Deactivate it instead." };
+    await prisma.manualProduct.delete({ where: { id: parsed.data.id } });
+    revalidatePath("/admin/manual-products");
+    revalidatePath("/");
+    return { ok: true as const };
+  } catch (error) {
+    return { ok: false as const, error: errorMessage(error, "Couldn't delete manual product.") };
+  }
+}
+
+export type ManualOrdersFilter = "all" | "needs_fulfilment" | ManualOrderStatus;
+
+export async function getAdminManualOrders(params: {
+  filter?: ManualOrdersFilter;
+  search?: string;
+  limit?: number;
+  offset?: number;
+} = {}) {
+  await requireAdminSession();
+  const filter = params.filter ?? "all";
+  const limit = Math.min(100, Math.max(1, Math.trunc(params.limit ?? 25)));
+  const offset = Math.max(0, Math.trunc(params.offset ?? 0));
+  const where: Prisma.ManualOrderWhereInput = {};
+  if (filter === "needs_fulfilment") where.status = { in: ["PAID", "PROCESSING"] };
+  else if (filter !== "all") where.status = filter;
+  const search = params.search?.trim();
+  if (search) {
+    where.OR = [
+      { reference: { contains: search, mode: "insensitive" } },
+      { productName: { contains: search, mode: "insensitive" } },
+      { user: { name: { contains: search, mode: "insensitive" } } },
+      { user: { username: { contains: search, mode: "insensitive" } } },
+      { user: { telegramId: { contains: search, mode: "insensitive" } } },
+      { email: { contains: search, mode: "insensitive" } },
+      { username: { contains: search, mode: "insensitive" } },
+    ];
+  }
+  const [orders, total] = await Promise.all([
+    prisma.manualOrder.findMany({
+      where,
+      orderBy: { createdAt: "desc" },
+      take: limit,
+      skip: offset,
+      include: {
+        user: { select: { id: true, name: true, username: true, telegramId: true } },
+        manualProduct: { select: { id: true, name: true, imageUrl: true, icon: true } },
+        payment: true,
+      },
+    }),
+    prisma.manualOrder.count({ where }),
+  ]);
+  return { orders: serializeDecimals(orders), total };
+}
+
+export async function getManualOrderCounts() {
+  await requireAdminSession();
+  const rows = await prisma.manualOrder.groupBy({ by: ["status"], _count: { _all: true } });
+  const counts: Record<ManualOrderStatus, number> = {
+    AWAITING_PAYMENT: 0, PAID: 0, PROCESSING: 0, COMPLETED: 0, FAILED: 0, REFUNDED: 0,
+  };
+  for (const row of rows) counts[row.status] = row._count._all;
+  return counts;
+}
+
+const MANUAL_TRANSITIONS: Record<ManualOrderStatus, ManualOrderStatus[]> = {
+  AWAITING_PAYMENT: ["PAID", "FAILED"],
+  PAID: ["PROCESSING", "COMPLETED", "FAILED", "REFUNDED"],
+  PROCESSING: ["COMPLETED", "FAILED", "REFUNDED", "PAID"],
+  COMPLETED: [],
+  FAILED: ["PAID"],
+  REFUNDED: [],
+};
+
+export async function updateManualOrderStatus(input: {
+  manualOrderId: string;
+  status: ManualOrderStatus;
+  adminNote?: string;
+}) {
+  await requireAdminSession();
+  const parsed = z.object({
+    manualOrderId: z.string().min(1),
+    status: z.enum(["AWAITING_PAYMENT", "PAID", "PROCESSING", "COMPLETED", "FAILED", "REFUNDED"]),
+    adminNote: z.string().trim().max(1000).optional(),
+  }).safeParse(input);
+  if (!parsed.success) return { ok: false as const, error: "Invalid manual order status." };
+  try {
+    const before = await prisma.manualOrder.findUnique({
+      where: { id: parsed.data.manualOrderId },
+      select: { id: true, status: true },
+    });
+    if (!before) return { ok: false as const, error: "Manual order not found." };
+    if (before.status !== parsed.data.status && !MANUAL_TRANSITIONS[before.status].includes(parsed.data.status)) {
+      return { ok: false as const, error: `Cannot move a ${before.status} order to ${parsed.data.status}.` };
+    }
+    await prisma.manualOrder.update({
+      where: { id: before.id },
+      data: {
+        status: parsed.data.status,
+        adminNote: parsed.data.adminNote?.trim() || undefined,
+      },
+    });
+    await notifyManualOrderStatusChange(before.id, parsed.data.status, before.status);
+    revalidatePath("/admin/manual-orders");
+    revalidatePath("/admin");
+    revalidatePath("/orders");
+    return { ok: true as const };
+  } catch (error) {
+    return { ok: false as const, error: errorMessage(error, "Couldn't update manual order.") };
+  }
+}
+
+// ─────────────────────────────────────────────
+// Diagnostics pages (provider sub-transactions, vouchers, webhooks, price history)
+// ─────────────────────────────────────────────
+
+export async function getProviderSubTransactions(params: { search?: string; limit?: number; offset?: number } = {}) {
+  await requireAdminSession();
+  const limit = Math.min(100, Math.max(1, Math.trunc(params.limit ?? 25)));
+  const offset = Math.max(0, Math.trunc(params.offset ?? 0));
+  const search = params.search?.trim();
+  const where: Prisma.ProviderSubTransactionWhereInput = search
+    ? { OR: [
+        { playerId: { contains: search, mode: "insensitive" } },
+        { playerName: { contains: search, mode: "insensitive" } },
+        { orderItem: { providerOrderId: { contains: search, mode: "insensitive" } } },
+        { orderItem: { productName: { contains: search, mode: "insensitive" } } },
+      ] }
+    : {};
+  const [rows, total] = await Promise.all([
+    prisma.providerSubTransaction.findMany({
+      where, orderBy: { createdAt: "desc" }, take: limit, skip: offset,
+      include: { orderItem: { select: { id: true, productName: true, providerOrderId: true, providerStatus: true, order: { select: { reference: true } } } } },
+    }),
+    prisma.providerSubTransaction.count({ where }),
+  ]);
+  return { rows: serializeDecimals(rows), total };
+}
+
+export async function getVoucherCodes(params: { search?: string; limit?: number; offset?: number } = {}) {
+  await requireAdminSession();
+  const limit = Math.min(100, Math.max(1, Math.trunc(params.limit ?? 25)));
+  const offset = Math.max(0, Math.trunc(params.offset ?? 0));
+  const search = params.search?.trim();
+  const where: Prisma.VoucherCodeWhereInput = search
+    ? { OR: [
+        { code: { contains: search, mode: "insensitive" } },
+        { serialNumber: { contains: search, mode: "insensitive" } },
+        { orderItem: { productName: { contains: search, mode: "insensitive" } } },
+        { orderItem: { order: { reference: { contains: search, mode: "insensitive" } } } },
+      ] }
+    : {};
+  const [rows, total] = await Promise.all([
+    prisma.voucherCode.findMany({
+      where, orderBy: { createdAt: "desc" }, take: limit, skip: offset,
+      include: { orderItem: { select: { id: true, productName: true, order: { select: { reference: true, userId: true } } } } },
+    }),
+    prisma.voucherCode.count({ where }),
+  ]);
+  return { rows: serializeDecimals(rows), total };
+}
+
+export async function getWebhookEvents(params: { search?: string; limit?: number; offset?: number } = {}) {
+  await requireAdminSession();
+  const limit = Math.min(100, Math.max(1, Math.trunc(params.limit ?? 25)));
+  const offset = Math.max(0, Math.trunc(params.offset ?? 0));
+  const search = params.search?.trim();
+  const where: Prisma.WebhookEventWhereInput = search
+    ? { OR: [
+        { eventType: { contains: search, mode: "insensitive" } },
+        { providerOrderId: { contains: search, mode: "insensitive" } },
+        { dedupeKey: { contains: search, mode: "insensitive" } },
+      ] }
+    : {};
+  const [rows, total] = await Promise.all([
+    prisma.webhookEvent.findMany({ where, orderBy: { receivedAt: "desc" }, take: limit, skip: offset }),
+    prisma.webhookEvent.count({ where }),
+  ]);
+  return { rows: serializeDecimals(rows), total };
+}
+
+export async function getProductPriceHistory(params: { search?: string; limit?: number; offset?: number } = {}) {
+  await requireAdminSession();
+  const limit = Math.min(100, Math.max(1, Math.trunc(params.limit ?? 25)));
+  const offset = Math.max(0, Math.trunc(params.offset ?? 0));
+  const search = params.search?.trim();
+  const where: Prisma.ProductPriceHistoryWhereInput = search
+    ? { product: { name: { contains: search, mode: "insensitive" } } }
+    : {};
+  const [rows, total] = await Promise.all([
+    prisma.productPriceHistory.findMany({
+      where, orderBy: { capturedAt: "desc" }, take: limit, skip: offset,
+      include: { product: { select: { id: true, name: true } } },
+    }),
+    prisma.productPriceHistory.count({ where }),
+  ]);
+  return { rows: serializeDecimals(rows), total };
 }

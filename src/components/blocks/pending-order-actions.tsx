@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { IconCreditCard, IconTrash } from "@tabler/icons-react";
 import { deleteAwaitingPaymentOrder, submitReceiptAndFulfill } from "@/actions/user";
 import { PaymentGuide } from "@/components/blocks/payment-guide";
+import { PaymentMethodPicker } from "@/components/blocks/payment-method-picker";
+import type { PaymentMethodKey } from "@/lib/payment-methods";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { extractReceiptUrlFromInput, receiptProviderLabel } from "@/lib/receipt-url";
@@ -15,6 +17,7 @@ export function PendingOrderActions({ orderId, reference, totalAmountEtb }: { or
   const [resumeOpen, setResumeOpen] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [receiptInput, setReceiptInput] = useState("");
+  const [chosenMethod, setChosenMethod] = useState<PaymentMethodKey | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, startTransition] = useTransition();
   const detected = extractReceiptUrlFromInput(receiptInput);
@@ -24,7 +27,7 @@ export function PendingOrderActions({ orderId, reference, totalAmountEtb }: { or
     setError(null);
     startTransition(async () => {
       try {
-        const result = await submitReceiptAndFulfill({ orderId, receiptInput: receiptInput.trim() });
+        const result = await submitReceiptAndFulfill({ orderId, receiptInput: receiptInput.trim(), chosenMethod: chosenMethod ?? undefined });
         if (!result.ok) {
           setError(result.error);
           return;
@@ -71,6 +74,7 @@ export function PendingOrderActions({ orderId, reference, totalAmountEtb }: { or
           <div className="space-y-3 text-sm">
             <PaymentGuide />
             <form onSubmit={submitReceipt} className="space-y-3">
+              <PaymentMethodPicker chosen={chosenMethod} onChosenChange={setChosenMethod} detected={detected?.provider ?? null} disabled={busy} />
               <label htmlFor={`receipt-${orderId}`} className="text-xs font-medium text-muted-foreground">Paste the payment message or receipt URL</label>
               <textarea id={`receipt-${orderId}`} value={receiptInput} onChange={(event) => setReceiptInput(event.target.value)} rows={4} disabled={busy} required className="flex min-h-24 w-full resize-y rounded-lg border border-input bg-background px-3 py-2 text-sm shadow-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50" placeholder="Paste your Telebirr, COOPay Ebirr, or Kaafi Ebirr receipt URL or the message containing it." />
               {detected ? <p className="text-xs text-primary">Detected: {receiptProviderLabel(detected.provider)}</p> : null}

@@ -187,7 +187,7 @@ export default function Shop2TopupPage() {
     <div className="space-y-8 mx-5 my-3">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="font-heading text-2xl font-semibold">Shop2Topup</h1>
+          <h1 className="font-heading text-xl font-extrabold sm:text-2xl">Shop2Topup</h1>
           <p className="text-sm text-muted-foreground">
             Live provider data from <code className="text-xs">/account</code>,{" "}
             <code className="text-xs">/catalog/*</code> and{" "}

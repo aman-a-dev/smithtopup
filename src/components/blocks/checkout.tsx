@@ -15,6 +15,8 @@ import {
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { PaymentGuide } from "@/components/blocks/payment-guide";
+import { PaymentMethodPicker } from "@/components/blocks/payment-method-picker";
+import type { PaymentMethodKey } from "@/lib/payment-methods";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { Separator } from "@/components/ui/separator";
@@ -101,6 +103,7 @@ export function Checkout({ product, verified, onSuccess }: CheckoutProps) {
 
   // ── Receipt input ──
   const [receiptInput, setReceiptInput] = useState("");
+  const [chosenMethod, setChosenMethod] = useState<PaymentMethodKey | null>(null);
 
   const [error, setError] = useState<string | null>(null);
   const [errorCode, setErrorCode] = useState<string | undefined>(undefined);
@@ -151,6 +154,7 @@ export function Checkout({ product, verified, onSuccess }: CheckoutProps) {
         const result = await submitReceiptAndFulfill({
           orderId: pendingOrder.orderId,
           receiptInput: receiptInput.trim(),
+          chosenMethod: chosenMethod ?? undefined,
         });
         if (!result.ok) {
           const isPendingResult = result.code === "PENDING";
@@ -298,18 +302,7 @@ export function Checkout({ product, verified, onSuccess }: CheckoutProps) {
         <label className="text-xs font-medium text-muted-foreground">
           Receipt URL or payment message
         </label>
-        <div className="grid grid-cols-3 gap-2" aria-label="Supported payment providers">
-          {[
-            { key: "telebirr", name: "Telebirr", icon: "/telebirr.png" },
-            { key: "kaafi", name: "Kaafi Ebirr", icon: "/kaafi.png" },
-            { key: "coopay", name: "COOPay Ebirr", icon: "/coopay.png" },
-          ].map((bank) => (
-            <div key={bank.key} className={`flex min-w-0 items-center gap-1.5 rounded-lg border px-2 py-2 text-[10px] ${detectedReceipt?.provider === bank.key ? "border-primary bg-primary/5 text-foreground ring-1 ring-primary/30" : "text-muted-foreground"}`}>
-              <Image src={bank.icon} alt="" width={24} height={24} className="size-6 shrink-0 rounded-md object-contain" />
-              <span className="truncate">{bank.name}</span>
-            </div>
-          ))}
-        </div>
+        <PaymentMethodPicker chosen={chosenMethod} onChosenChange={setChosenMethod} detected={detectedReceipt?.provider ?? null} disabled={isPending} />
         <textarea
           value={receiptInput}
           onChange={(e) => setReceiptInput(e.target.value)}

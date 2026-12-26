@@ -9,6 +9,11 @@ export type FlowStep =
   | "enter-player-id"
   | "confirm-player"
   | "confirm-terms"
+  | "choose-payment-method"
+  | "browsing-manual-categories"
+  | "browsing-manual-products"
+  | "choose-manual-quantity"
+  | "enter-manual-credentials"
   | "enter-receipt";
 
 export type FlowField = {
@@ -40,6 +45,20 @@ export type FlowData = {
   pendingOrderId?: string;
   pendingOrderReference?: string;
   pendingAmountEtb?: number;
+
+  // Manual-product flow
+  isManual?: boolean;
+  manualProductId?: string;
+  manualParentId?: string | null;
+  manualProductName?: string;
+  manualUnitPriceEtb?: number;
+  manualCredentials?: { email?: string; username?: string; password?: string };
+  manualCredentialIndex?: number;
+  pendingManualOrderId?: string;
+  pendingManualOrderReference?: string;
+
+  // Bank chosen in the bot (hint only — receipt URL detection wins)
+  chosenPaymentMethod?: string;
 };
 
 export type BotSessionData = {

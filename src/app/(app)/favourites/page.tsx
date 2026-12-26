@@ -24,7 +24,7 @@ export default function FavouritesPage() {
   return (
     <div className="mx-auto w-full max-w-3xl space-y-6 px-4 pt-6 pb-24">
       <header className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Favourites</h1>
+        <h1 className="font-heading text-xl font-extrabold tracking-tight sm:text-2xl">Favourites</h1>
         <p className="text-sm text-muted-foreground">
           Products you&apos;ve saved for later.
         </p>

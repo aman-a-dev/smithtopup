@@ -76,6 +76,7 @@ export async function showProducts(
       bc.icon,
     ).row();
   }
+  kb.text("Manual products", "menu:manual").icon(EMOJI_ID.products).row();
   kb.text("Home", "nav:home").icon(EMOJI_ID.home);
 
   const heroUrl = publicUrl("hero.png");

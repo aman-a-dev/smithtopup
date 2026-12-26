@@ -24,7 +24,7 @@ export default function ProfilePage() {
     <div className="mx-auto w-full max-w-3xl space-y-6 px-4 pt-6 pb-24">
       <header className="flex items-start justify-between gap-4">
         <div className="space-y-1">
-          <h1 className="text-2xl font-semibold tracking-tight">Profile</h1>
+          <h1 className="font-heading text-xl font-extrabold tracking-tight sm:text-2xl">Profile</h1>
           <p className="text-sm text-muted-foreground">
             Your account and quick links.
           </p>

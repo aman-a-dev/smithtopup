@@ -6,11 +6,11 @@ import { PAYMENTNAME, PAYMENTNUMBER, PAYMENT_GUIDE_TEXT, SUPPORTLINK, CHECKOUT_T
 import type { BotContext, FlowField } from "../context";
 import {
   confirmPlayerKeyboard,
-  paymentKeyboard,
   quantityKeyboard,
   successKeyboard,
   navRow,
   termsKeyboard,
+  paymentMethodKeyboard,
 } from "../keyboards";
 import { resetFlow, setFlow } from "../session";
 import { publicUrl } from "../assets";
@@ -24,6 +24,8 @@ import {
 } from "@/actions/bot";
 import { humanStatus } from "../helpers/format";
 import { extractReceiptUrlFromInput, receiptProviderLabel } from "@/lib/receipt-url";
+import { isPaymentMethodKey, paymentMethodByKey } from "@/lib/payment-methods";
+import { submitManualReceiptBot } from "@/actions/manual-bot";
 
 const MAX_PURCHASE_QUANTITY = 99;
 
@@ -284,7 +286,7 @@ async function createVoucherAfterTerms(ctx: BotContext, flow: NonNullable<BotCon
     `${EMOJI.info} <b>You'll receive your voucher code as soon as payment is verified.</b>`,
   ].join("\n");
   const gifUrl = publicUrl("pay.gif");
-  await safeEditOrSend(ctx, payText, paymentKeyboard(), gifUrl ? { type: "animation", url: gifUrl } : undefined);
+  await safeEditOrSend(ctx, payText, paymentMethodKeyboard(flow.chosenPaymentMethod ?? null), gifUrl ? { type: "animation", url: gifUrl } : undefined);
 }
 
 // ─────────────────────────────────────────────
@@ -546,7 +548,7 @@ async function handleConfirm(ctx: BotContext) {
   await safeEditOrSend(
     ctx,
     payText,
-    paymentKeyboard(),
+    paymentMethodKeyboard(flow.chosenPaymentMethod ?? null),
     gifUrl ? { type: "animation", url: gifUrl } : undefined,
   );
 }
@@ -555,9 +557,55 @@ async function handleConfirm(ctx: BotContext) {
 // Receipt submission
 // ─────────────────────────────────────────────
 
+export async function showPaymentMethodPicker(ctx: BotContext, intro?: string) {
+  const flow = ctx.session.flow;
+  const lines = [
+    `${EMOJI.money} <b>Choose your payment method</b>`,
+    "",
+    intro ?? "Pick the bank you'll pay from. You can also just paste your receipt — we detect the bank automatically from the receipt URL.",
+    "",
+    flow?.chosenPaymentMethod ? `${EMOJI.check} <b>Selected:</b> ${paymentMethodByKey(flow.chosenPaymentMethod)?.label ?? flow.chosenPaymentMethod}` : "",
+  ].filter(Boolean).join("\n");
+  await safeEditOrSend(ctx, lines, paymentMethodKeyboard(flow?.chosenPaymentMethod ?? null));
+}
+
+async function handleManualReceiptInput(ctx: BotContext, text: string) {
+  const flow = ctx.session.flow;
+  if (!flow?.pendingManualOrderId) return false;
+  const user = ctx.state.user;
+  if (!user) return false;
+  const extracted = extractReceiptUrlFromInput(text.trim());
+  if (!extracted) {
+    await ctx.reply(`${EMOJI.warning} <b>Please send a Telebirr, COOPay Ebirr, or Kaafi Ebirr receipt URL, or a message containing its URL.</b>`, { parse_mode: "HTML" });
+    return true;
+  }
+  const loading = await ctx.reply(`${EMOJI.clock} <b>Detected ${receiptProviderLabel(extracted.provider)}.</b> Verifying your payment…`, { parse_mode: "HTML" });
+  const result = await submitManualReceiptBot({ userId: user.id, orderId: flow.pendingManualOrderId, receiptInput: text.trim(), chosenMethod: flow.chosenPaymentMethod });
+  try { await ctx.api.deleteMessage(ctx.chat!.id, loading.message_id); } catch { /* ignore */ }
+  if (result.ok) {
+    resetFlow(ctx);
+    await ctx.reply([
+      `${EMOJI.check} <b>Manual order placed</b> ${EMOJI.party}`,
+      "",
+      `${EMOJI.file} <b>Reference:</b> <code>${result.reference}</code>`,
+      `${EMOJI.sparkles} <b>Status:</b> Paid — we're preparing your order.`,
+      "",
+      `${EMOJI.bell} <b>You'll get a message here on every status update.</b>`,
+    ].join("\n"), { parse_mode: "HTML", reply_markup: successKeyboard() });
+    return true;
+  }
+  await ctx.reply([
+    `${EMOJI.warning} <b>We couldn't verify that receipt</b>`, "", result.error, "",
+    `${EMOJI.file} <b>Order ref:</b> <code>${flow.pendingManualOrderReference ?? ""}</code>`, "",
+    `${EMOJI.info} <b>You can try again with the correct receipt, or contact support:</b>`, SUPPORTLINK,
+  ].join("\n"), { parse_mode: "HTML", reply_markup: paymentMethodKeyboard(flow.chosenPaymentMethod ?? null) });
+  return true;
+}
+
 async function handleReceiptInput(ctx: BotContext, text: string) {
   const flow = ctx.session.flow;
   if (!flow || flow.step !== "enter-receipt") return false;
+  if (flow.pendingManualOrderId) return handleManualReceiptInput(ctx, text);
   if (!flow.pendingOrderId) return false;
 
   const user = ctx.state.user;
@@ -590,6 +638,7 @@ async function handleReceiptInput(ctx: BotContext, text: string) {
     userId: user.id,
     orderId: flow.pendingOrderId,
     receiptInput: trimmed,
+    chosenMethod: flow.chosenPaymentMethod,
   });
 
   try {
@@ -657,7 +706,7 @@ async function handleReceiptInput(ctx: BotContext, text: string) {
       `${EMOJI.info} <b>You can try again with the correct receipt, or contact support:</b>`,
       SUPPORTLINK,
     ].join("\n"),
-    { parse_mode: "HTML", reply_markup: paymentKeyboard() },
+    { parse_mode: "HTML", reply_markup: paymentMethodKeyboard(flow.chosenPaymentMethod ?? null) },
   );
   return true;
 }
@@ -675,10 +724,24 @@ export function registerBuy(bot: Bot<BotContext>) {
     await ctx.reply(PAYMENT_GUIDE_TEXT);
   });
   bot.callbackQuery("buy:confirm", handleConfirm);
+  bot.callbackQuery(/^paymethod:(.+)$/, async (ctx) => {
+    const key = ctx.match[1]!;
+    await ctx.answerCallbackQuery().catch(() => null);
+    const flow = ctx.session.flow;
+    if (!flow || !isPaymentMethodKey(key)) return;
+    setFlow(ctx, { ...flow, chosenPaymentMethod: key, step: flow.step === "choose-payment-method" ? "enter-receipt" : flow.step });
+    const label = paymentMethodByKey(key)?.label ?? key;
+    await showPaymentMethodPicker(ctx, `${EMOJI.check} <b>${label} selected.</b> Now pay to the number in the payment instructions, then paste your receipt here. If the receipt is from a different bank, we'll detect it automatically and continue.`);
+  });
   bot.callbackQuery("terms:accept", async (ctx) => {
     const flow = ctx.session.flow;
     await ctx.answerCallbackQuery().catch(() => null);
     if (!flow || flow.step !== "confirm-terms") { await safeEditOrSend(ctx, `${EMOJI.warning} <b>This session has expired.</b>`, navRow()); return; }
+    if (flow.isManual) {
+      const { createManualAfterTerms } = await import("./manual");
+      await createManualAfterTerms(ctx);
+      return;
+    }
     const type = flow.productId ? await prisma.product.findUnique({ where: { id: flow.productId }, select: { productType: true } }) : null;
     if (type?.productType === "VOUCHER") { await createVoucherAfterTerms(ctx, flow); return; }
     await handleConfirm(ctx);
@@ -700,7 +763,8 @@ export function registerBuy(bot: Bot<BotContext>) {
       const handled = await handlePlayerIdInput(ctx, text);
       if (handled) return;
     }
-    if (flow.step === "enter-receipt") {
+    if (flow.step === "enter-receipt" || flow.step === "choose-payment-method") {
+      if (flow.step === "choose-payment-method") setFlow(ctx, { ...flow, step: "enter-receipt" });
       const handled = await handleReceiptInput(ctx, text);
       if (handled) return;
     }

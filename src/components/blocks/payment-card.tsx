@@ -20,9 +20,10 @@ type OrderItemForPayment = Serialized<OrderItemModel> & {
 };
 
 type PaymentWithRelations = Serialized<PaymentModel> & {
-  order: Serialized<OrderModel> & {
+  order: (Serialized<OrderModel> & {
     items: OrderItemForPayment[];
-  };
+  }) | null;
+  manualOrder?: { id: string; reference: string; productName: string; quantity: number } | null;
 };
 
 export interface PaymentCardProps {
@@ -60,7 +61,7 @@ const MAX_VISIBLE_ITEMS = 3;
 // ─────────────────────────────────────────────
 
 export function PaymentCard({ payment }: PaymentCardProps) {
-  const items = payment.order.items;
+  const items = payment.order?.items ?? (payment.manualOrder ? [{ id: payment.manualOrder.id, productName: payment.manualOrder.productName, quantity: payment.manualOrder.quantity, unitPriceEtb: payment.amountEtb, product: { name: payment.manualOrder.productName } } as unknown as OrderItemForPayment] : []);
   const visibleItems = items.slice(0, MAX_VISIBLE_ITEMS);
   const hiddenCount = items.length - visibleItems.length;
 
@@ -71,7 +72,7 @@ export function PaymentCard({ payment }: PaymentCardProps) {
   }).format(new Date(payment.createdAt));
 
   const shortRef = payment.receiptReference.slice(-8).toUpperCase();
-  const orderShortRef = payment.order.reference.slice(-8).toUpperCase();
+  const orderShortRef = (payment.order?.reference ?? payment.manualOrder?.reference ?? '').slice(-8).toUpperCase();
 
   const showAttempts =
     payment.verificationAttempts > 0 && payment.status !== "VERIFIED";
@@ -99,7 +100,7 @@ export function PaymentCard({ payment }: PaymentCardProps) {
                 </span>
               </CardTitle>
               <p className="text-xs text-muted-foreground">
-                {dateLabel} · Order #{orderShortRef}
+                {dateLabel} · {payment.manualOrder && !payment.order ? 'Manual order' : 'Order'} #{orderShortRef}
               </p>
             </div>
 

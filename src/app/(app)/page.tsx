@@ -10,6 +10,7 @@ import {
   EmptyDescription,
 } from "@/components/ui/empty";
 import { Suspense } from "react";
+import { HomeCatalogTabs } from "@/components/blocks/home-catalog-tabs";
 
 // The catalog is edited by the admin (seed / sync / product edits) at any
 // time. It MUST NOT be pre-rendered at build time — otherwise you keep
@@ -61,15 +62,17 @@ export default function HomePage() {
   return (
     <div className="min-h-screen pb-20">
       <header className="p-4 pb-2">
-        <h1 className="text-2xl font-bold tracking-tight">Shop Catalog</h1>
+        <h1 className="font-heading text-2xl font-extrabold tracking-tight sm:text-3xl">SmithTopup</h1>
         <p className="text-muted-foreground text-sm">
           Choose a category to start shopping
         </p>
       </header>
 
-      <Suspense fallback={<BigCategoriesGridSkeleton />}>
-        <BigCategoriesList />
-      </Suspense>
+      <HomeCatalogTabs>
+        <Suspense fallback={<BigCategoriesGridSkeleton />}>
+          <BigCategoriesList />
+        </Suspense>
+      </HomeCatalogTabs>
     </div>
   );
 }

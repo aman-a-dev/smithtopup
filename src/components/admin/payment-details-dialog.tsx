@@ -25,6 +25,8 @@ import {
   formatPaymentStatus,
   orderStatusClass,
   paymentStatusClass,
+  manualOrderStatusClass,
+  formatManualOrderStatus,
 } from "@/lib/order-status";
 import {
   IconAlertTriangle,
@@ -118,7 +120,7 @@ export function PaymentDetailsDialog({
       }
       toast.add({
         title: "Payment verified",
-        description: `Order ${details.order.reference} is now marked as paid.`,
+        description: `${details.kind === "manual" ? "Manual order" : "Order"} ${details.order?.reference ?? details.manualOrder?.reference ?? ""} is now marked as paid.`,
         type: "success",
       });
       onUpdated();
@@ -160,7 +162,7 @@ export function PaymentDetailsDialog({
       }
       toast.add({
         title: "Payment rejected",
-        description: `Order ${details.order.reference} was cancelled.`,
+        description: `${details.kind === "manual" ? "Manual order" : "Order"} ${details.order?.reference ?? details.manualOrder?.reference ?? ""} was cancelled.`,
         type: "success",
       });
       onUpdated();
@@ -226,9 +228,15 @@ export function PaymentDetailsDialog({
               <Pill className={paymentStatusClass(details.status)}>
                 {formatPaymentStatus(details.status)}
               </Pill>
-              <Pill className={orderStatusClass(details.order.status)}>
-                Order: {formatOrderStatus(details.order.status)}
-              </Pill>
+              {details.order ? (
+                <Pill className={orderStatusClass(details.order.status)}>
+                  Order: {formatOrderStatus(details.order.status)}
+                </Pill>
+              ) : details.manualOrder ? (
+                <Pill className={manualOrderStatusClass(details.manualOrder.status)}>
+                  Manual order: {formatManualOrderStatus(details.manualOrder.status)}
+                </Pill>
+              ) : null}
               <span className="ml-auto text-lg font-semibold tabular-nums">
                 {formatPrice(details.amountEtb)}
               </span>
@@ -236,20 +244,37 @@ export function PaymentDetailsDialog({
 
             <div className="space-y-1 rounded-xl border bg-muted/30 p-3 text-sm">
               <div className="flex justify-between gap-3">
-                <span className="text-muted-foreground">Order reference</span>
+                <span className="text-muted-foreground">{details.kind === "manual" ? "Manual order" : "Order reference"}</span>
                 <span className="font-mono text-xs">
-                  {details.order.reference}
+                  {details.order?.reference ?? details.manualOrder?.reference ?? "—"}
                 </span>
               </div>
               <div className="flex justify-between gap-3">
                 <span className="text-muted-foreground">Order total</span>
                 <span className="tabular-nums">
-                  {formatPrice(details.order.totalAmountEtb)}
+                  {formatPrice(details.order?.totalAmountEtb ?? details.manualOrder?.totalAmountEtb ?? details.amountEtb)}
                 </span>
               </div>
+              {details.manualOrder ? (
+                <>
+                  <div className="flex justify-between gap-3">
+                    <span className="text-muted-foreground">Product</span>
+                    <span className="truncate">{details.manualOrder.productName} × {details.manualOrder.quantity}</span>
+                  </div>
+                  {details.manualOrder.email ? (
+                    <div className="flex justify-between gap-3"><span className="text-muted-foreground">Email</span><span className="truncate">{details.manualOrder.email}</span></div>
+                  ) : null}
+                  {details.manualOrder.username ? (
+                    <div className="flex justify-between gap-3"><span className="text-muted-foreground">Username</span><span className="truncate">{details.manualOrder.username}</span></div>
+                  ) : null}
+                  {details.manualOrder.password ? (
+                    <div className="flex justify-between gap-3"><span className="text-muted-foreground">Password</span><span className="font-mono text-xs">{details.manualOrder.password}</span></div>
+                  ) : null}
+                </>
+              ) : null}
               <div className="flex justify-between gap-3">
                 <span className="text-muted-foreground">Placed</span>
-                <span>{new Date(details.order.createdAt).toLocaleString()}</span>
+                <span>{new Date(details.order?.createdAt ?? details.manualOrder?.createdAt ?? details.createdAt).toLocaleString()}</span>
               </div>
               <div className="flex justify-between gap-3">
                 <span className="text-muted-foreground">Verification tries</span>
@@ -272,21 +297,21 @@ export function PaymentDetailsDialog({
               <div className="flex items-start justify-between gap-3 text-sm">
                 <div className="flex min-w-0 flex-col">
                   <span className="truncate font-medium">
-                    {details.order.user.name ?? "Unnamed user"}
+                    {(details.order?.user ?? details.manualOrder?.user)?.name ?? "Unnamed user"}
                   </span>
-                  {details.order.user.username ? (
+                  {(details.order?.user ?? details.manualOrder?.user)?.username ? (
                     <span className="truncate text-xs text-muted-foreground">
-                      @{details.order.user.username}
+                      @{(details.order?.user ?? details.manualOrder?.user)?.username}
                     </span>
                   ) : null}
                 </div>
                 <span className="shrink-0 font-mono text-xs text-muted-foreground">
-                  TG: {details.order.user.telegramId}
+                  TG: {(details.order?.user ?? details.manualOrder?.user)?.telegramId ?? "—"}
                 </span>
               </div>
             </div>
 
-            {details.order.items.length > 0 ? (
+            {details.order && details.order.items.length > 0 ? (
               <div className="space-y-1">
                 <h4 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
                   Items ({details.order.items.length})

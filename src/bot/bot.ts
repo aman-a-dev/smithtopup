@@ -8,6 +8,7 @@ import { registerNav } from "./handlers/nav";
 import { registerHelpAndReferrals } from "./handlers/help-referrals";
 import { registerProducts } from "./handlers/products";
 import { registerBuy } from "./handlers/buy";
+import { registerManual } from "./handlers/manual";
 import { registerOrders } from "./handlers/orders";
 import { registerPayments } from "./handlers/payments";
 import { registerFavourites } from "./handlers/favourites";
@@ -63,6 +64,7 @@ function buildBot(): Bot<BotContext> {
   registerHelpAndReferrals(bot);
   registerProducts(bot);
   registerBuy(bot);
+  registerManual(bot);
   registerOrders(bot);
   registerPayments(bot);
   registerFavourites(bot);

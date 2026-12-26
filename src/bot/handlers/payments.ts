@@ -14,10 +14,10 @@ export async function showPayments(ctx: BotContext) {
   if (!user) return;
 
   const payments = await prisma.payment.findMany({
-    where: { order: { userId: user.id } },
+    where: { OR: [{ order: { userId: user.id } }, { manualOrder: { userId: user.id } }] },
     orderBy: { createdAt: "desc" },
     take: 10,
-    include: { order: true },
+    include: { order: true, manualOrder: { select: { reference: true, productName: true } } },
   });
 
   if (!payments.length) {
@@ -32,7 +32,7 @@ export async function showPayments(ctx: BotContext) {
   const lines = [`${EMOJI.money} <b>Your recent payments</b>`, ""];
   for (const p of payments) {
     lines.push(
-      `${EMOJI.file} <code>${p.receiptReference.slice(0, 24)}</code>\n` +
+      `${EMOJI.file} <code>${p.receiptReference.slice(0, 24)}</code>${p.manualOrder && !p.order ? ` · Manual: ${p.manualOrder.productName}` : ""}\n` +
       `   <b>${humanStatus(p.status)}</b> · ${formatPrice(Number(p.amountEtb))} · ${p.createdAt.toLocaleDateString()}`,
     );
   }

@@ -35,6 +35,26 @@ async function handleBack(ctx: BotContext) {
         await showProducts(ctx);
       }
       return;
+    case "browsing-manual-categories":
+      await showHome(ctx);
+      return;
+    case "browsing-manual-products":
+      // Back from any manual node returns to the root manual categories list.
+      {
+        const { showManualCategories } = await import("./manual");
+        await showManualCategories(ctx);
+      }
+      return;
+    case "choose-manual-quantity":
+    case "enter-manual-credentials":
+      if (flow.manualParentId) {
+        const { showManualNode } = await import("./manual");
+        await showManualNode(ctx, flow.manualParentId);
+      } else {
+        const { showManualCategories } = await import("./manual");
+        await showManualCategories(ctx);
+      }
+      return;
     case "choose-quantity":
     case "enter-player-id":
       if (flow.categoryId) {

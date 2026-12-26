@@ -110,7 +110,7 @@ export default async function CategoryPage({ params }: PageProps) {
         </Link>
 
         <div className="space-y-1 flex-1">
-          <h1 className="text-2xl font-bold tracking-tight">{bigCategory.name}</h1>
+          <h1 className="font-heading text-xl font-extrabold tracking-tight sm:text-2xl">{bigCategory.name}</h1>
           {bigCategory.description ? (
             <p className="text-muted-foreground text-sm line-clamp-2">
               {bigCategory.description}

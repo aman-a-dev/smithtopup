@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { motion } from "motion/react";
 import {
   IconUsers,
@@ -16,6 +17,7 @@ import {
   IconSend,
   IconBuildingBank,
   IconTrendingUp,
+  IconHandClick,
 } from "@tabler/icons-react";
 import { Bar, BarChart, CartesianGrid, XAxis } from "recharts";
 
@@ -126,6 +128,12 @@ const chartConfig = {
   count: { label: "Orders", color: "var(--chart-1)" },
 } satisfies ChartConfig;
 
+const profitChartConfig = {
+  sales: { label: "Sales (ETB)", color: "var(--chart-2)" },
+  actualCost: { label: "True cost @196 (ETB)", color: "var(--chart-1)" },
+  shopCost: { label: "Cost @ shop rate (ETB)", color: "var(--chart-3)" },
+} satisfies ChartConfig;
+
 function componentStatus(data: Record<string, unknown>, names: string[]) {
   const components = Array.isArray(data.components) ? data.components : [];
   const found = components.find((component) => {
@@ -181,9 +189,10 @@ export function AdminDashboard({ stats }: AdminDashboardProps) {
           result.total === 0
             ? "No products with a provider ID to sync."
             : `Updated ${result.updated} of ${result.total}` +
-            (result.failed > 0 ? ` · ${result.failed} failed` : "");
+            (result.failed > 0 ? ` · ${result.failed} failed` : "") +
+            (result.errors?.length ? `\n${result.errors[0]}` : "");
         toast.add({
-          type: "success",
+          type: result.failed > 0 && result.updated === 0 ? "error" : "success",
           title: "Prices synced",
           description,
         });
@@ -266,12 +275,34 @@ export function AdminDashboard({ stats }: AdminDashboardProps) {
       value: stats.counts.reviewPayments.toLocaleString(),
       icon: IconAlertTriangle,
     },
+    {
+      label: "Manual orders",
+      value: stats.counts.totalManualOrders.toLocaleString(),
+      icon: IconHandClick,
+    },
+    {
+      label: "Manual needs action",
+      value: stats.counts.pendingManualOrders.toLocaleString(),
+      icon: IconHandClick,
+    },
   ];
 
   const chartData = stats.ordersByStatus.map((row) => ({
     status: ORDER_STATUS_LABEL[row.status],
     count: row.count,
   }));
+
+  const profit = stats.profitMonitoring.ok ? stats.profitMonitoring.data : null;
+  const profitChartData = profit
+    ? [
+        {
+          name: "ETB",
+          sales: Math.round(profit.totalSuccessfulSalesEtb),
+          actualCost: Math.round(profit.totalActualProductCostsEtb),
+          shopCost: Math.round(profit.totalShopRateProductCostsEtb),
+        },
+      ]
+    : [];
 
   return (
     <div className="min-w-0 space-y-4">
@@ -318,7 +349,7 @@ export function AdminDashboard({ stats }: AdminDashboardProps) {
       </div>
 
       {/* ── KPI row ── */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7">
         {kpis.map((kpi, i) => (
           <motion.div key={kpi.label} {...fadeUp(i)} className="min-w-0">
             <Card size="sm" className="min-w-0">
@@ -479,33 +510,69 @@ export function AdminDashboard({ stats }: AdminDashboardProps) {
           <CardHeader className="pb-3">
             <CardTitle className="flex items-center gap-1.5 text-sm">
               <IconTrendingUp className="size-4 text-muted-foreground" />
-              Shop2Topup profit monitoring
+              Profit — how the money works
             </CardTitle>
-            <CardDescription>Completed sales only · rates: {stats.profitMonitoring.ok ? `${stats.profitMonitoring.data.actualUsdRateEtb} / ${stats.profitMonitoring.data.shop2topupUsdRateEtb} ETB per USD` : "configured in environment"}</CardDescription>
+            <CardDescription>
+              You buy USD at <b>1 USD = {profit?.actualUsdRateEtb ?? 196} ETB</b> and load it into shop2topup.
+              Each completed order spends provider USD; you sell in ETB.
+            </CardDescription>
           </CardHeader>
-          <CardContent className="pt-0">
-            {stats.profitMonitoring.ok ? (
-              <div className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
-                {[
-                  ["USD deposited*", `$${stats.profitMonitoring.data.totalUsdDeposited.toFixed(2)}`],
-                  ["Actual investment", formatPrice(stats.profitMonitoring.data.totalActualInvestmentEtb)],
-                  ["Current wallet", `$${stats.profitMonitoring.data.currentShop2topupBalanceUsd.toFixed(2)}`],
-                  ["Successful sales", formatPrice(stats.profitMonitoring.data.totalSuccessfulSalesEtb)],
-                  ["USD spent", `$${stats.profitMonitoring.data.totalUsdSpent.toFixed(6)}`],
-                  ["Actual product cost", formatPrice(stats.profitMonitoring.data.totalActualProductCostsEtb)],
-                  ["Actual gross profit", formatPrice(stats.profitMonitoring.data.actualGrossProfitEtb)],
-                  ["Shop valuation profit", formatPrice(stats.profitMonitoring.data.shop2topupValuationProfitEtb)],
-                ].map(([label, value]) => (
-                  <div key={label} className="rounded-lg border p-3">
-                    <p className="text-xs text-muted-foreground">{label}</p>
-                    <p className="mt-1 font-semibold tabular-nums">{value}</p>
-                  </div>
-                ))}
-              </div>
+          <CardContent className="space-y-4 pt-0">
+            <div className="rounded-lg border bg-muted/30 p-3 text-xs leading-relaxed text-muted-foreground">
+              <p><b className="text-foreground">Total put in</b> = wallet still in shop2topup + USD already spent on completed orders. Converted at {profit?.actualUsdRateEtb ?? 196} ETB/USD, that&apos;s everything you paid in.</p>
+              <p className="mt-1"><b className="text-foreground">True cost</b> = USD spent × {profit?.actualUsdRateEtb ?? 196}. &nbsp;<b className="text-foreground">Profit</b> = sales − true cost. Example: buy 1 USD for 196 ETB, sell the product for 200 ETB → profit = 200 − 196 = <b className="text-foreground">4 ETB</b>. At the shop valuation rate ({profit?.shop2topupUsdRateEtb ?? 200} ETB/USD) that same sale shows 0 profit.</p>
+            </div>
+            {profit ? (
+              <>
+                <div className="grid grid-cols-2 gap-2 text-sm lg:grid-cols-4">
+                  {[
+                    ["Sales (completed)", formatPrice(profit.totalSuccessfulSalesEtb), `${profit.completedOrderCount} orders`],
+                    ["True cost @196", formatPrice(profit.totalActualProductCostsEtb), `$${profit.totalUsdSpent.toFixed(2)} spent`],
+                    ["Profit (true)", formatPrice(profit.actualGrossProfitEtb), "sales − true cost"],
+                    ["Profit @ shop rate", formatPrice(profit.shop2topupValuationProfitEtb), `cost at ${profit.shop2topupUsdRateEtb} ETB/USD`],
+                    ["USD deposited*", `$${profit.totalUsdDeposited.toFixed(2)}`, formatPrice(profit.totalActualInvestmentEtb) + " invested"],
+                    ["Wallet now", `$${profit.currentShop2topupBalanceUsd.toFixed(2)}`, formatPrice(profit.currentWalletValueEtb) + " at 196"],
+                    ["Actual investment", formatPrice(profit.totalActualInvestmentEtb), "deposited × 196"],
+                    ["Shop-rate cost", formatPrice(profit.totalShopRateProductCostsEtb), `spent × ${profit.shop2topupUsdRateEtb}`],
+                  ].map(([label, value, hint]) => (
+                    <div key={label} className="rounded-lg border p-3">
+                      <p className="text-xs text-muted-foreground">{label}</p>
+                      <p className="mt-1 font-semibold tabular-nums">{value}</p>
+                      <p className="mt-0.5 text-[11px] text-muted-foreground">{hint}</p>
+                    </div>
+                  ))}
+                </div>
+                <ChartContainer config={profitChartConfig} className="aspect-auto h-[180px] w-full">
+                  <BarChart data={profitChartData}>
+                    <CartesianGrid vertical={false} />
+                    <XAxis dataKey="name" tickLine={false} axisLine={false} tickMargin={8} fontSize={11} />
+                    <ChartTooltip content={<ChartTooltipContent />} />
+                    <Bar dataKey="sales" fill="var(--color-sales)" radius={4} />
+                    <Bar dataKey="actualCost" fill="var(--color-actualCost)" radius={4} />
+                    <Bar dataKey="shopCost" fill="var(--color-shopCost)" radius={4} />
+                  </BarChart>
+                </ChartContainer>
+                <p className="text-[11px] text-muted-foreground">* Deposited USD = current wallet + USD spent on completed orders (no deposit ledger in the schema). Wallet deposits are not counted as product expenses.</p>
+              </>
             ) : (
-              <Empty><EmptyHeader><EmptyTitle>Unavailable</EmptyTitle><EmptyDescription>{stats.profitMonitoring.error}</EmptyDescription></EmptyHeader></Empty>
+              <Empty><EmptyHeader><EmptyTitle>Unavailable</EmptyTitle><EmptyDescription>{stats.profitMonitoring.ok ? "Profit monitoring is unavailable right now." : stats.profitMonitoring.error}</EmptyDescription></EmptyHeader></Empty>
             )}
-            {stats.profitMonitoring.ok ? <p className="mt-3 text-[11px] text-muted-foreground">* Deposited USD is derived as current wallet plus consumed provider USD because the existing schema has no wallet-deposit ledger. Wallet deposits are not counted as product expenses.</p> : null}
+          </CardContent>
+        </Card>
+      </motion.div>
+
+      {/* ── Manual orders shortcut ── */}
+      <motion.div {...fadeUp(kpis.length + 4)} className="min-w-0">
+        <Card className="min-w-0">
+          <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0">
+              <p className="flex items-center gap-2 font-medium"><IconHandClick className="size-4 shrink-0 text-muted-foreground" /> Manual orders</p>
+              <p className="text-sm text-muted-foreground">{stats.counts.pendingManualOrders} need action · {stats.counts.totalManualOrders} total. Customers are notified in Telegram on every status change.</p>
+            </div>
+            <div className="flex shrink-0 flex-wrap gap-2">
+              <Link href="/admin/manual-orders" className="inline-flex h-9 items-center rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground hover:bg-primary/90">Fulfil orders</Link>
+              <Link href="/admin/manual-products" className="inline-flex h-9 items-center rounded-md border px-3 text-sm font-medium hover:bg-accent">Manage products</Link>
+            </div>
           </CardContent>
         </Card>
       </motion.div>
@@ -641,11 +708,13 @@ export function AdminDashboard({ stats }: AdminDashboardProps) {
                       {stats.recentPayments.map((payment) => (
                         <TableRow key={payment.id}>
                           <TableCell className="whitespace-nowrap font-mono text-xs">
-                            #{payment.order.reference.slice(-8).toUpperCase()}
+                            #{payment.order?.reference.slice(-8).toUpperCase() ?? payment.manualOrder?.reference.slice(-8).toUpperCase() ?? '—'}
                           </TableCell>
                           <TableCell className="max-w-28 truncate">
-                            {payment.order.user.name ||
-                              payment.order.user.username ||
+                            {payment.order?.user.name ||
+                              payment.order?.user.username ||
+                              payment.manualOrder?.user.name ||
+                              payment.manualOrder?.user.username ||
                               "—"}
                           </TableCell>
                           <TableCell className="whitespace-nowrap">
@@ -714,7 +783,7 @@ export function AdminDashboardSkeleton() {
         <Skeleton className="h-8 w-40" />
         <Skeleton className="h-8 w-40" />
       </div>
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7">
         {Array.from({ length: 5 }).map((_, i) => (
           <div key={i} className="min-w-0 rounded-xl border p-4">
             <Skeleton className="h-3 w-16" />
