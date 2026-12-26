@@ -35,6 +35,7 @@ model User {
 
   orders     Order[]
   favourites Favourite[]
+  manualOrders ManualOrder[]
 
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
@@ -448,50 +449,6 @@ model ProductPriceHistory {
   @@map("product_price_histories")
 }
 
-// ─────────────────────────────────────────────
-// Payment  (your local ETB payment flow — unchanged)
-// ─────────────────────────────────────────────
-model Payment {
-  id      String @id @default(cuid())
-
-  orderId String @unique
-  order   Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
-
-  amountEtb Decimal @db.Decimal(12, 2)
-
-  // Extracted receipt reference
-  receiptReference     String  @unique
-  verificationAttempts Int     @default(0)
-
-  // Verification result
-  status        PaymentStatus @default(PENDING)
-  verifiedAt    DateTime?
-  providerRaw   Json?
-  failureReason String?
-
-  paymentProvider PaymentProvider @default(TELEBIRR)
-  
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  @@index([status, createdAt])
-  @@map("payments")
-}
-
-
-enum PaymentProvider {
-  TELEBIRR 
-  EBIRR
-  KAAFIBIRR
-}
-/// Local status of a customer's ETB payment verification.
-enum PaymentStatus {
-  PENDING
-  VERIFYING
-  VERIFIED
-  MANUAL_REVIEW
-  FAILED
-}
 
 // ─────────────────────────────────────────────
 // Favourites
@@ -524,4 +481,147 @@ model BotSession {
 
   @@index([userId])
   @@map("bot_sessions")
+}
+
+
+// ─────────────────────────────────────────────
+// Payment  (your local ETB payment flow — unchanged)
+// ─────────────────────────────────────────────
+// ─────────────────────────────────────────────
+// Payment  (your local ETB payment flow)
+// Can belong to either a regular Order or a ManualOrder — exactly one.
+// ─────────────────────────────────────────────
+model Payment {
+  id      String @id @default(cuid())
+
+  orderId       String? @unique
+  order         Order?  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  manualOrderId String? @unique
+  manualOrder   ManualOrder? @relation(fields: [manualOrderId], references: [id], onDelete: Cascade)
+
+  amountEtb Decimal @db.Decimal(12, 2)
+
+  // Extracted receipt reference
+  receiptReference     String  @unique
+  verificationAttempts Int     @default(0)
+
+  // Verification result
+  status        PaymentStatus @default(PENDING)
+  verifiedAt    DateTime?
+  providerRaw   Json?
+  failureReason String?
+
+  paymentProvider PaymentProvider @default(TELEBIRR)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status, createdAt])
+  @@map("payments")
+}
+
+
+enum PaymentProvider {
+  TELEBIRR 
+  EBIRR
+  KAAFIBIRR
+}
+/// Local status of a customer's ETB payment verification.
+enum PaymentStatus {
+  PENDING
+  VERIFYING
+  VERIFIED
+  MANUAL_REVIEW
+  FAILED
+}
+
+
+// ─────────────────────────────────────────────
+// ManualProduct  = a product fulfilled by hand (not via shop2topup)
+// Self-relation lets a ManualProduct act as a category/parent for others
+// e.g. "Netflix" (parent, isCategory=true) -> "Netflix 1 Month", "Netflix 3 Months" (children)
+// ─────────────────────────────────────────────
+model ManualProduct {
+  id          String @id @default(cuid())
+
+  name        String
+  description String?
+  imageUrl    String?
+  priceEtb    Decimal @db.Decimal(12, 2)
+
+  isActive    Boolean @default(true)
+  sortOrder   Int     @default(0)
+
+  icon          String? // emoji/icon shown in the bot menu
+  emojiId       String? // bot only thus is the Telegram Premium emoji id to displayit on the bot
+  
+
+  /// Which credential fields the buyer must submit for this product
+  requiresEmail    Boolean @default(false)
+  requiresUsername Boolean @default(true)
+  requiresPassword Boolean @default(true)
+
+  // ── Self-relation: category/parent tree ──
+  /// true = this row is a category node (grouping), not a sellable product
+  isCategory  Boolean @default(false)
+
+  parentId    String?
+  parent      ManualProduct?  @relation("ManualProductCategory", fields: [parentId], references: [id], onDelete: SetNull)
+  children    ManualProduct[] @relation("ManualProductCategory")
+
+  orders      ManualOrder[]
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([isActive, sortOrder])
+  @@index([parentId, isActive, sortOrder])
+  @@map("manual_products")
+}
+// ─────────────────────────────────────────────
+// ManualOrder  = an order for a ManualProduct, fulfilled by an admin
+// Stores the buyer's submitted login details for the manual top-up.
+// ─────────────────────────────────────────────
+model ManualOrder {
+  id        String @id @default(cuid())
+  reference String @unique @default(cuid()) // shown to the customer
+
+  userId    String
+  user      User   @relation(fields: [userId], references: [id])
+
+  manualProductId String
+  manualProduct   ManualProduct @relation(fields: [manualProductId], references: [id], onDelete: Restrict)
+
+  // ── Immutable snapshot (survives price/name changes) ──
+  productName  String
+  unitPriceEtb Decimal @db.Decimal(12, 2)
+  quantity     Int     @default(1)
+  totalAmountEtb Decimal @db.Decimal(12, 2)
+
+  // ── Buyer-submitted account credentials ──
+  email    String?
+  username String?
+  password String? // do not encrypt 
+
+  status    ManualOrderStatus @default(AWAITING_PAYMENT)
+  adminNote String? // internal note for whoever fulfils it
+  payment Payment?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId, createdAt])
+  @@index([status, createdAt])
+  @@map("manual_orders")
+}
+
+/// Local lifecycle for a manually-fulfilled order.
+enum ManualOrderStatus {
+  AWAITING_PAYMENT
+  PAID
+  PROCESSING // admin is working on the manual top-up
+  COMPLETED
+  FAILED
+  REFUNDED
 }
