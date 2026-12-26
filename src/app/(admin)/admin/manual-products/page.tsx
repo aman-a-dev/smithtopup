@@ -182,7 +182,7 @@ export default function ManualProductsPage() {
               <label htmlFor="mp-parent" className="text-xs font-medium text-muted-foreground">Parent category</label>
               <select id="mp-parent" value={form.parentId} onChange={(e) => setForm({ ...form, parentId: e.target.value })} className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm">
                 <option value="">— None (root) —</option>
-                {categories.filter((c) => editing === "new" || c.id !== (editing as ManualRow).id).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                {categories.filter((c) => !editing || editing === "new" || typeof editing === "string" || c.id !== editing.id).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
               </select>
             </div>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">

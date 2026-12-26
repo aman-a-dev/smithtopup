@@ -25,7 +25,9 @@ type ManualOrderRow = {
 
 const PAGE_SIZE = 25;
 const STATUSES = ["AWAITING_PAYMENT", "PAID", "PROCESSING", "COMPLETED", "FAILED", "REFUNDED"] as const;
-const FILTERS = [{ value: "all", label: "All" }, { value: "needs_action", label: "Needs action" }, ...STATUSES.map((s) => ({ value: s, label: formatManualOrderStatus(s) }))];
+// NOTE: "needs_fulfilment" must match ManualOrdersFilter in actions/admin.ts.
+// (An earlier "needs_action" value reached Prisma as a status enum and threw.)
+const FILTERS = [{ value: "all", label: "All" }, { value: "needs_fulfilment", label: "Needs action" }, ...STATUSES.map((s) => ({ value: s, label: formatManualOrderStatus(s) }))];
 
 export default function ManualOrdersPage() {
   const [rows, setRows] = useState<ManualOrderRow[] | null>(null);
@@ -35,7 +37,7 @@ export default function ManualOrdersPage() {
   const [error, setError] = useState<string | null>(null);
   const [searchInput, setSearchInput] = useState("");
   const [activeSearch, setActiveSearch] = useState("");
-  const [filter, setFilter] = useState<string>("needs_action");
+  const [filter, setFilter] = useState<string>("needs_fulfilment");
   const [page, setPage] = useState(1);
   const [savingId, setSavingId] = useState<string | null>(null);
   const [notes, setNotes] = useState<Record<string, string>>({});

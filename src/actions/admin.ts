@@ -2564,7 +2564,19 @@ export async function getAdminManualOrders(params: {
   offset?: number;
 } = {}) {
   await requireAdminSession();
-  const filter = params.filter ?? "all";
+  // Validate the filter before it reaches Prisma: an unknown value used as
+  // a status enum throws a Prisma validation error (surfaced in production
+  // as React error #441). Accept the legacy "needs_action" alias too.
+  const rawFilter = (params.filter as string | undefined) ?? "all";
+  const MANUAL_STATUSES: ManualOrderStatus[] = [
+    "AWAITING_PAYMENT", "PAID", "PROCESSING", "COMPLETED", "FAILED", "REFUNDED",
+  ];
+  const filter: ManualOrdersFilter =
+    rawFilter === "needs_action" || rawFilter === "needs_fulfilment"
+      ? "needs_fulfilment"
+      : (MANUAL_STATUSES as string[]).includes(rawFilter)
+        ? (rawFilter as ManualOrderStatus)
+        : "all";
   const limit = Math.min(100, Math.max(1, Math.trunc(params.limit ?? 25)));
   const offset = Math.max(0, Math.trunc(params.offset ?? 0));
   const where: Prisma.ManualOrderWhereInput = {};
