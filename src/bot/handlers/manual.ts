@@ -26,7 +26,7 @@ export async function showManualCategories(ctx: BotContext) {
   }
   kb.text("Home", "nav:home").icon(EMOJI_ID.home);
   const text = categories.length
-    ? [`${EMOJI.sparkles} <b>Manual products</b>`, "", "These are fulfilled manually by our team (e.g. accounts). Choose a category:", "", ...categories.map((c) => `${c.icon || "📦"} <b>${escapeHtml(c.name)}</b> — ${c.children.length} products`)].join("\n")
+    ? [`${EMOJI.sparkles} <b>Manual products</b>`, "", "These are fulfilled manually by our team (e.g. accounts). Choose a category:", "", ...categories.map((c) => `${c.emojiId || c.icon} <b>${escapeHtml(c.name)}</b> — ${c.children.length} products`)].join("\n")
     : `${EMOJI.sparkles} <b>Manual products</b>\n\n${EMOJI.info} <b>No manual categories available right now.</b>`;
   await safeEditOrSend(ctx, text, kb);
 }
@@ -50,8 +50,8 @@ export async function showManualNode(ctx: BotContext, id: string) {
     .text("Cancel", "nav:cancel").icon(EMOJI_ID.cancel)
     .text("Home", "nav:home").icon(EMOJI_ID.home);
   const lines = [
-    `${EMOJI.sparkles} <b>${escapeHtml(node.name)}</b>`,
-    node.description ? escapeHtml(node.description) : "",
+    `<tg-emoji emoji-id="${node.emojiId}">${node.icon}</tg-emoji> <b>${escapeHtml(node.name)}</b>`,
+    node.description ? `${EMOJI.sparkles} ${escapeHtml(node.description)}` : "",
     "",
     node.children.length ? "<b>Choose a product:</b>" : `${EMOJI.info} <b>No products here yet.</b>`,
   ].filter(Boolean).join("\n");
