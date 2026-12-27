@@ -19,6 +19,7 @@
 export const EMOJI = {
   // ── Brand ──
   logo: `<tg-emoji emoji-id="5976622102495631937">🤩</tg-emoji>`,
+  guard: `<tg-emoji emoji-id="5456258317477230911">😎</tg-emoji>`,
 
   // ── Navigation / core UI (PyPI verified catalog) ──
   home: `<tg-emoji emoji-id="5873147866364514353">🏠</tg-emoji>`,

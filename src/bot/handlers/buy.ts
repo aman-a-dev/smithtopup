@@ -305,7 +305,7 @@ async function askForField(
   if (!field) return;
 
   const caption = [
-    `${EMOJI.sparkles} <b>Enter delivery details</b>`,
+    `${EMOJI.guard} <b>Enter delivery details</b>`,
     "",
     `${EMOJI.box} <b>Package:</b> ${escapeHtml(productName)}`,
     `${EMOJI.money} <b>Unit price:</b> ${formatPrice(priceEtb)}`,
