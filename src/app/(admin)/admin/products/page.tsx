@@ -217,7 +217,7 @@ export default function AdminProductsPage() {
                     {p.lastSyncedAt ? new Date(p.lastSyncedAt).toLocaleDateString() : "Never"}
                   </TableCell>
                   <TableCell className="text-right text-[10px] text-muted-foreground">
-                    {p._count.orderItems} ord · {p._count.favourites} fav · {p._count.priceHistory} hist
+                    {p._count.orderItems} ord · {p._count.favourites} fav
                   </TableCell>
                   <TableCell className="text-right">
                     <Button variant="ghost" size="icon-sm"

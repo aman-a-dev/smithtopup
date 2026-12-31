@@ -32,8 +32,9 @@ import {
   IconRefresh, IconSearch, IconReceipt,
 } from "@tabler/icons-react";
 import { formatPrice } from "@/lib/utils";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 
-const PAGE_SIZE = 25;
+const PAGE_SIZE = 50;
 const FILTER_OPTIONS: { value: PaymentsFilter; label: string }[] = [
   { value: "needs_review", label: "Needs review" },
   { value: "all", label: "All statuses" },
@@ -184,6 +185,7 @@ export default function AdminPaymentsPage() {
                 <TableRow>
                   <TableHead>id</TableHead>
                   <TableHead>receiptReference</TableHead>
+                  <TableHead>Customer</TableHead>
                   <TableHead>orderId</TableHead>
                   <TableHead className="text-right">amountEtb</TableHead>
                   <TableHead>paymentProvider</TableHead>
@@ -202,6 +204,20 @@ export default function AdminPaymentsPage() {
                   <TableRow key={p.id}>
                     <TableCell className="font-mono text-[10px] text-muted-foreground"><span className="inline-flex items-center gap-1">{p.id.slice(-8)}<CopyValue value={p.id} label="Copy payment ID" /></span></TableCell>
                     <TableCell className="font-mono text-xs font-medium">{p.receiptReference}</TableCell>
+                    <TableCell className="min-w-40">
+                      {(() => {
+                        const user = p.order?.user ?? p.manualOrder?.user;
+                        if (!user) return "—";
+                        const title = user.name ?? (user.username ? `@${user.username}` : user.telegramId);
+                        return <div className="flex items-center gap-2">
+                          <Avatar className="size-8 shrink-0">
+                            {user.avatar ? <AvatarImage src={user.avatar} alt={title} referrerPolicy="no-referrer" /> : null}
+                            <AvatarFallback>{title.slice(0, 2).toUpperCase()}</AvatarFallback>
+                          </Avatar>
+                          <div className="min-w-0"><span className="block max-w-32 truncate font-medium">{user.name ?? "Unnamed user"}</span><span className="block max-w-32 truncate text-xs text-muted-foreground">{user.username ? `@${user.username}` : `TG ${user.telegramId}`}</span></div>
+                        </div>;
+                      })()}
+                    </TableCell>
                     <TableCell className="font-mono text-[10px] text-muted-foreground"><span className="inline-flex items-center gap-1">{(p.order?.id ?? p.manualOrder?.id ?? "—").slice(-8)}<CopyValue value={p.order?.id ?? p.manualOrder?.id ?? ""} label="Copy order ID" /></span>{p.kind === "manual" ? <Badge variant="secondary" className="ml-1">Manual</Badge> : null}</TableCell>
                     <TableCell className="text-right font-medium tabular-nums">{formatPrice(p.amountEtb)}</TableCell>
                     <TableCell>

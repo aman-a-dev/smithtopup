@@ -38,7 +38,7 @@ export const CHECKOUT_TERMS = [
   "By paying, you confirm you are 18+ and agree to our Terms.",
   "ክፍያ ሲፈጽሙ ዕድሜዎ 18+ መሆኑን እና በደንቡ መስማማትዎን ያረጋግጣሉ።",
   "After payment, send the complete SMS message you receive from Telebirr (127) here to receive your order promptly.",
-  "This order will expire in 15 minutes.",
+  "This order will expire in 30 minutes.",
   "We do not issue refunds for money sent by mistake or knowingly. Please check carefully before paying.",
   "After paying, send the receipt promptly. Receipts submitted more than 30 minutes after payment are not accepted.",
   "Pay the exact amount to the account shown above.",
@@ -49,7 +49,7 @@ export const CHECKOUT_TERMS = [
 export const CHECKOUT_TERMS_BOT = [
   `<tg-emoji emoji-id='5424609712790315536'>🚨</tg-emoji> <b>Legal Warning / የህግ ማሳሰቢያ</b><tg-emoji emoji-id='6255910249362885846'>⚠️</tg-emoji><tg-emoji emoji-id='5859735413643547876'>❗</tg-emoji>:\nBy paying, you confirm you are 18+ and agree to our Terms.`,
   `<tg-emoji emoji-id='6203869195789145102'>📊</tg-emoji>ክፍያ ሲፈጽሙ ዕድሜዎ 18+ <tg-emoji emoji-id='5231329046234676176'>🔞</tg-emoji>  መሆኑን እና በደንቡ መስማማትዎን ያረጋግጣሉ።`,
-  `<tg-emoji emoji-id='6255910249362885846'>⚠️</tg-emoji>ክፍያውን እንደፈጸሙ ከ Telebirr (127) የሚደርስዎትን የ SMS መልእክት ኮፒ(copy) ያደረጉትን ሙሉ መልእክት እዚህ በመላክ ትዕዛዝዎን ወዲያውኑ ይቀበሉ<tg-emoji emoji-id='5456432998092133477'>✅</tg-emoji>\n(This order will expire in 15 minutes) <tg-emoji emoji-id='5884047767512290267'>❗</tg-emoji>`,
+  `<tg-emoji emoji-id='6255910249362885846'>⚠️</tg-emoji>ክፍያውን እንደፈጸሙ ከ Telebirr (127) የሚደርስዎትን የ SMS መልእክት ኮፒ(copy) ያደረጉትን ሙሉ መልእክት እዚህ በመላክ ትዕዛዝዎን ወዲያውኑ ይቀበሉ<tg-emoji emoji-id='5456432998092133477'>✅</tg-emoji>\n(This order will expire in 30 minutes) <tg-emoji emoji-id='5884047767512290267'>❗</tg-emoji>`,
   `<tg-emoji emoji-id='6255910249362885846'>⚠️</tg-emoji>በስጠትም ሆነ ባላማወቅ ብር ልካቹ refund( ተመላሽ ) አናደርግም<tg-emoji emoji-id='5883964934773019933'>❌</tg-emoji> አሰተውላቹ ላኩ<tg-emoji emoji-id='5456432998092133477'>✅</tg-emoji>`,
   `<tg-emoji emoji-id='6255910249362885846'>⚠️</tg-emoji>ብር ከላካቹ በዋላ ቶሎ ደረሰኙን መላክ አለባችሁ 30 ደቂቃ ካለፈው ምትልኩት (ደረሰኝ) ተቀባይነት የለውም<tg-emoji emoji-id='6204061855137142042'>🛑</tg-emoji>`,
   `<tg-emoji emoji-id='6255910249362885846'>⚠️</tg-emoji>ከላይ ወደ ተቀመጠው አካውንት ትክክለኛውን ሂሳብ ያስገቡ።<tg-emoji emoji-id='5456432998092133477'>✅</tg-emoji>`,

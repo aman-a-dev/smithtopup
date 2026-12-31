@@ -139,7 +139,7 @@ export function ProductDetailsDialog({
           </div>
 
           {/* Counts */}
-          <div className="grid grid-cols-3 gap-2 rounded-xl border bg-muted/30 p-3 text-sm">
+          <div className="grid grid-cols-2 gap-2 rounded-xl border bg-muted/30 p-3 text-sm">
             <div className="flex flex-col items-center gap-0.5">
               <IconPackage className="size-4 text-muted-foreground" />
               <span className="text-lg font-semibold tabular-nums">
@@ -156,15 +156,6 @@ export function ProductDetailsDialog({
               </span>
               <span className="text-[10px] uppercase tracking-wide text-muted-foreground">
                 Favourites
-              </span>
-            </div>
-            <div className="flex flex-col items-center gap-0.5">
-              <IconClock className="size-4 text-muted-foreground" />
-              <span className="text-lg font-semibold tabular-nums">
-                {product._count.priceHistory}
-              </span>
-              <span className="text-[10px] uppercase tracking-wide text-muted-foreground">
-                Price entries
               </span>
             </div>
           </div>

@@ -20,6 +20,8 @@ import {
 import { refundedReceiptIdentifier } from "@/lib/receipt-redaction";
 import { Prisma } from "@/generated/prisma/client";
 import { notifyOrderStatusChange } from "@/lib/telegram";
+import { isShop2TopupOutOfStock } from "@/lib/gtopup-fulfillment";
+import { tryAutomaticFreeFireFallback } from "@/lib/gtopup-order-actions";
 
 // ─────────────────────────────────────────────
 // Shared helpers
@@ -667,9 +669,9 @@ export async function submitReceiptAndFulfill(
   if (order.status !== "AWAITING_PAYMENT") {
     return { ok: false, error: "This order is no longer awaiting payment." };
   }
-  if (Date.now() - order.createdAt.getTime() > 15 * 60_000) {
-    await prisma.order.updateMany({ where: { id: order.id, status: "AWAITING_PAYMENT" }, data: { status: "CANCELLED" } });
-    return { ok: false, error: "This order expired after 15 minutes. Please create a new order." };
+  if (Date.now() - order.createdAt.getTime() > 30 * 60_000) {
+    await prisma.order.deleteMany({ where: { id: order.id, userId: user.id, status: "AWAITING_PAYMENT", payment: { is: null } } });
+    return { ok: false, error: "This order expired after 30 minutes. Please create a new order." };
   }
   if (order.items.length !== 1) {
     return {
@@ -751,8 +753,8 @@ export async function submitReceiptAndFulfill(
           receiptReference: extracted.reference,
           status: "VERIFIED",
           paymentProvider,
+          providerRaw: validation.providerRaw as Prisma.InputJsonValue,
           verifiedAt: new Date(),
-          // Do not persist the full receipt/SMS payload. A minimal verified record is enough.
         },
       }),
       prisma.order.update({
@@ -928,6 +930,39 @@ export async function submitReceiptAndFulfill(
   } catch (err) {
     // Payment is captured but provider failed. Hand off to admin review.
     const mapped = mapProviderOrderError(err);
+    let fallbackAttempt: Awaited<ReturnType<typeof tryAutomaticFreeFireFallback>> | null = null;
+    if (isShop2TopupOutOfStock(err)) {
+      try {
+        fallbackAttempt = await tryAutomaticFreeFireFallback({
+          orderId: orderIdLocal,
+          orderItemId: item.id,
+          previousShop2TopupOrderId: providerOrderIdLocal,
+          bigCategoryProviderId: product.category.bigCategory.providerId,
+          categoryProviderId: product.category.providerId,
+          providerItemId,
+          playerId: item.playerId,
+          quantity: itemQuantity,
+        });
+      } catch (fallbackError) {
+        console.error("[gtopup-fallback] fallback attempt could not be persisted", {
+          orderId: orderIdLocal,
+          reference: orderRefLocal,
+          error: fallbackError,
+        });
+      }
+      if (fallbackAttempt?.ok) {
+        revalidatePath("/orders");
+        revalidatePath("/payments");
+        revalidatePath("/admin/orders");
+        return {
+          ok: true,
+          orderId: orderIdLocal,
+          reference: orderRefLocal,
+          warning: fallbackAttempt.orderStatus === "MANUAL_REVIEW" ? "REVIEW" : undefined,
+        };
+      }
+    }
+
 
     await prisma.order.update({
       where: { id: orderIdLocal },
@@ -938,10 +973,20 @@ export async function submitReceiptAndFulfill(
       where: { id: item.id },
       data: {
         providerResponse: {
+          provider: fallbackAttempt?.result.uncertain ? "gtopup" : "shop2topup",
           error: mapped.message,
           code: mapped.code ?? null,
           retryableAfterTopUp: mapped.retryableAfterTopUp,
           at: new Date().toISOString(),
+          ...(fallbackAttempt ? {
+            fallback: {
+              provider: "gtopup",
+              error: fallbackAttempt.result.error,
+              code: fallbackAttempt.result.code ?? null,
+              creationUncertain: fallbackAttempt.result.uncertain,
+            },
+            ...(fallbackAttempt.result.uncertain ? { creationUncertain: true } : {}),
+          } : {}),
         } as unknown as object,
       },
     });

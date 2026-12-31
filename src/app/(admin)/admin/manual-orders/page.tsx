@@ -5,6 +5,7 @@ import { IconChevronLeft, IconChevronRight, IconRefresh, IconSearch } from "@tab
 import { getAdminManualOrders, getManualOrderCounts, updateManualOrderStatus } from "@/actions/admin";
 import { CopyValue } from "@/components/admin/copy-value";
 import { Badge } from "@/components/ui/badge";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -19,11 +20,11 @@ type ManualOrderRow = {
   status: "AWAITING_PAYMENT" | "PAID" | "PROCESSING" | "COMPLETED" | "FAILED" | "REFUNDED";
   email?: string | null; username?: string | null; password?: string | null; adminNote?: string | null;
   createdAt: string;
-  user?: { id: string; name?: string | null; username?: string | null; telegramId?: string } | null;
+  user?: { id: string; avatar?: string | null; name?: string | null; username?: string | null; telegramId?: string } | null;
   payment?: { id: string; status: string; receiptReference?: string } | null;
 };
 
-const PAGE_SIZE = 25;
+const PAGE_SIZE = 50;
 const STATUSES = ["AWAITING_PAYMENT", "PAID", "PROCESSING", "COMPLETED", "FAILED", "REFUNDED"] as const;
 // NOTE: "needs_fulfilment" must match ManualOrdersFilter in actions/admin.ts.
 // (An earlier "needs_action" value reached Prisma as a status enum and threw.)
@@ -123,7 +124,15 @@ export default function ManualOrdersPage() {
                   <TableRow key={r.id}>
                     <TableCell className="font-mono text-xs"><span className="inline-flex items-center gap-1">{r.reference.slice(-8)}<CopyValue value={r.reference} label="Copy reference" /></span></TableCell>
                     <TableCell className="max-w-44"><span className="block truncate font-medium">{r.productName}</span><span className="text-xs text-muted-foreground">× {r.quantity} · {formatPrice(r.unitPriceEtb)} each</span></TableCell>
-                    <TableCell className="max-w-36"><span className="block truncate">{r.user?.name || r.user?.username || "—"}</span>{r.user?.telegramId ? <span className="font-mono text-[10px] text-muted-foreground">TG {r.user.telegramId}</span> : null}</TableCell>
+                    <TableCell className="min-w-44">
+                      {r.user ? <div className="flex items-center gap-2">
+                        <Avatar className="size-8 shrink-0">
+                          {r.user.avatar ? <AvatarImage src={r.user.avatar} alt={r.user.name ?? "Customer"} referrerPolicy="no-referrer" /> : null}
+                          <AvatarFallback>{(r.user.name ?? r.user.username ?? r.user.telegramId ?? "U").slice(0, 2).toUpperCase()}</AvatarFallback>
+                        </Avatar>
+                        <div className="min-w-0"><span className="block max-w-32 truncate font-medium">{r.user.name ?? "Unnamed user"}</span><span className="block max-w-32 truncate text-xs text-muted-foreground">{r.user.username ? `@${r.user.username}` : `TG ${r.user.telegramId}`}</span></div>
+                      </div> : "—"}
+                    </TableCell>
                     <TableCell className="max-w-52 text-xs">
                       {r.email ? <span className="block truncate">Email: {r.email}</span> : null}
                       {r.username ? <span className="block truncate">Username: {r.username}</span> : null}

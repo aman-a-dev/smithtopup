@@ -16,10 +16,7 @@ import {
   IconHandClick,
   IconClipboardCheck,
   IconChevronDown,
-  IconActivity,
   IconTicket,
-  IconWebhook,
-  IconHistory
 } from "@tabler/icons-react"
 
 
@@ -59,10 +56,7 @@ const adminNavItems: AdminNavItem[] = [
 // Diagnostic model pages — deliberately NOT main nav items. They live in
 // the collapsible below so the everyday nav stays short.
 const diagnosticNavItems: AdminNavItem[] = [
-  { href: "/admin/subtransactions", label: "Provider sub-transactions", icon: IconActivity },
   { href: "/admin/vouchers", label: "Voucher codes", icon: IconTicket },
-  { href: "/admin/webhooks", label: "Webhook events", icon: IconWebhook },
-  { href: "/admin/price-history", label: "Product price history", icon: IconHistory },
 ]
 
 function isActive(pathname: string, href: string) {

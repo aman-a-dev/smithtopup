@@ -179,34 +179,6 @@ function OrderItemBlock({ item }: { item: AdminOrderItem }) {
         </div>
       </div>
 
-      {/* Sub transactions */}
-      {item.subTransactions.length > 0 ? (
-        <div className="space-y-1">
-          <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-            Sub-transactions ({item.subTransactions.length})
-          </p>
-          <ul className="overflow-hidden rounded-lg border">
-            {item.subTransactions.map((sub) => (
-              <li
-                key={sub.id}
-                className="flex items-center justify-between gap-2 border-b px-2 py-1.5 text-xs last:border-0"
-              >
-                <span className="font-mono text-muted-foreground">
-                  #{sub.unitIndex}
-                </span>
-                <span className="flex-1 truncate">
-                  {sub.playerName ?? sub.playerId ?? "—"}
-                </span>
-                <span className="tabular-nums text-muted-foreground">
-                  {formatUsd(Number(sub.amountUsd))}
-                </span>
-                <span className="font-medium">{sub.status}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
-
       {/* Vouchers */}
       {item.vouchers.length > 0 ? (
         <div className="space-y-1">

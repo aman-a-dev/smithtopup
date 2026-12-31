@@ -36,6 +36,7 @@ import { bot } from "@/bot/bot";
 import { getProfitMonitoring, type ProfitMonitoring } from "@/lib/profit-monitoring";
 import { countTelegramCharacters, notifyManualOrderStatusChange, notifyOrderStatusChange, sanitizeTelegramHtml } from "@/lib/telegram";
 import { checkLowBalanceAndAlertAdmins } from "@/lib/low-balance-alerts";
+import { createGTopupFreeFireOrder, getGTopupOrderId, isGTopupCreationUncertain, isGTopupFreeFireEligible } from "@/lib/gtopup-fulfillment";
 
 // ─────────────────────────────────────────────
 // Shared helpers
@@ -89,7 +90,6 @@ export type AdminProduct = {
   _count: {
     orderItems: number;
     favourites: number;
-    priceHistory: number;
   };
 };
 
@@ -118,7 +118,7 @@ export interface DashboardRecentOrder {
   status: OrderStatus;
   totalAmountEtb: string;
   createdAt: string;
-  user: { name: string | null; username: string | null; telegramId: string };
+  user: { avatar: string | null; name: string | null; username: string | null; telegramId: string };
   payment: { status: PaymentStatus } | null;
 }
 
@@ -130,12 +130,12 @@ export interface DashboardRecentPayment {
   createdAt: string;
   order: {
     reference: string;
-    user: { name: string | null; username: string | null };
+    user: { avatar: string | null; name: string | null; username: string | null; telegramId: string };
   } | null;
   manualOrder: {
     reference: string;
     productName: string;
-    user: { name: string | null; username: string | null };
+    user: { avatar: string | null; name: string | null; username: string | null; telegramId: string };
   } | null;
 }
 
@@ -145,6 +145,7 @@ export type ProviderResult<T> =
 
 export interface DashboardStats {
   counts: DashboardCounts;
+  orderTimeWindows: { today: number; yesterday: number; thisWeek: number; thisMonth: number };
   revenueEtb: number;
   ordersByStatus: DashboardOrderStatusBreakdown[];
   recentOrders: DashboardRecentOrder[];
@@ -182,6 +183,17 @@ function withTimeout<T>(
 export async function getDashboardStats(): Promise<DashboardStats> {
   await requireAdminSession();
 
+  const now = new Date();
+  const todayStart = new Date(now);
+  todayStart.setHours(0, 0, 0, 0);
+  const tomorrowStart = new Date(todayStart);
+  tomorrowStart.setDate(tomorrowStart.getDate() + 1);
+  const yesterdayStart = new Date(todayStart);
+  yesterdayStart.setDate(yesterdayStart.getDate() - 1);
+  const weekStart = new Date(todayStart);
+  weekStart.setDate(weekStart.getDate() - ((weekStart.getDay() + 6) % 7));
+  const monthStart = new Date(todayStart.getFullYear(), todayStart.getMonth(), 1);
+
   const [
     totalUsers,
     totalOrders,
@@ -197,6 +209,10 @@ export async function getDashboardStats(): Promise<DashboardStats> {
     profitMonitoring,
     totalManualOrders,
     pendingManualOrders,
+    ordersToday,
+    ordersYesterday,
+    ordersThisWeek,
+    ordersThisMonth,
   ] = await Promise.all([
     prisma.user.count(),
     prisma.order.count(),
@@ -219,7 +235,7 @@ export async function getDashboardStats(): Promise<DashboardStats> {
         status: true,
         totalAmountEtb: true,
         createdAt: true,
-        user: { select: { name: true, username: true, telegramId: true } },
+        user: { select: { avatar: true, name: true, username: true, telegramId: true } },
         payment: { select: { status: true } },
       },
     }),
@@ -236,14 +252,14 @@ export async function getDashboardStats(): Promise<DashboardStats> {
         order: {
           select: {
             reference: true,
-            user: { select: { name: true, username: true } },
+            user: { select: { avatar: true, name: true, username: true, telegramId: true } },
           },
         },
         manualOrder: {
           select: {
             reference: true,
             productName: true,
-            user: { select: { name: true, username: true } },
+            user: { select: { avatar: true, name: true, username: true, telegramId: true } },
           },
         },
       },
@@ -265,6 +281,10 @@ export async function getDashboardStats(): Promise<DashboardStats> {
     withTimeout(getProfitMonitoring(), 5_000, "profit monitoring"),
     prisma.manualOrder.count(),
     prisma.manualOrder.count({ where: { status: { in: ["PAID", "PROCESSING"] } } }),
+    prisma.order.count({ where: { createdAt: { gte: todayStart, lt: tomorrowStart } } }),
+    prisma.order.count({ where: { createdAt: { gte: yesterdayStart, lt: todayStart } } }),
+    prisma.order.count({ where: { createdAt: { gte: weekStart, lt: tomorrowStart } } }),
+    prisma.order.count({ where: { createdAt: { gte: monthStart, lt: tomorrowStart } } }),
   ]);
 
   // Fire-and-forget: alert admins if the provider wallet crossed a low
@@ -272,6 +292,12 @@ export async function getDashboardStats(): Promise<DashboardStats> {
   void checkLowBalanceAndAlertAdmins().catch(() => undefined);
 
   return {
+    orderTimeWindows: {
+      today: ordersToday,
+      yesterday: ordersYesterday,
+      thisWeek: ordersThisWeek,
+      thisMonth: ordersThisMonth,
+    },
     counts: {
       totalUsers,
       totalOrders,
@@ -321,7 +347,7 @@ export async function getAllUsers(search?: string, limit: number = 50) {
     orderBy: { createdAt: "desc" },
     take: limit,
     include: {
-      _count: { select: { orders: true, favourites: true } },
+      _count: { select: { orders: true, manualOrders: true, favourites: true } },
     },
   });
 
@@ -336,7 +362,7 @@ export async function getAllUsersPaginated(params: {
 } = {}) {
   await requireAdminSession();
   const page = Math.max(1, Math.trunc(params.page ?? 1));
-  const pageSize = Math.min(100, Math.max(1, Math.trunc(params.pageSize ?? 25)));
+  const pageSize = Math.min(100, Math.max(1, Math.trunc(params.pageSize ?? 50)));
   const search = params.search?.trim() || undefined;
   const where = search
     ? {
@@ -353,7 +379,7 @@ export async function getAllUsersPaginated(params: {
       orderBy: { createdAt: "desc" },
       skip: (page - 1) * pageSize,
       take: pageSize,
-      include: { _count: { select: { orders: true, favourites: true } } },
+      include: { _count: { select: { orders: true, manualOrders: true, favourites: true } } },
     }),
     prisma.user.count({ where }),
   ]);
@@ -411,16 +437,6 @@ export async function getAllCategories(bigCategoryId?: string) {
 // Orders (system-wide)
 // ─────────────────────────────────────────────
 
-export interface AdminSubTransaction {
-  id: string;
-  unitIndex: number;
-  status: string;
-  amountUsd: number;
-  playerId: string | null;
-  playerName: string | null;
-  completedAt: string | null;
-}
-
 export interface AdminVoucher {
   id: string;
   code: string;
@@ -460,7 +476,10 @@ export interface AdminOrderItem {
   lastPolledAt: string | null;
   providerResponse: unknown;
 
-  subTransactions: AdminSubTransaction[];
+  product: {
+    providerItemId: number | null;
+    category: { providerId: number | null; bigCategory: { providerId: number | null } };
+  };
   vouchers: AdminVoucher[];
 
   createdAt: string;
@@ -477,6 +496,7 @@ export interface AdminOrder {
   userId: string;
   user: {
     id: string;
+    avatar: string | null;
     name: string | null;
     username: string | null;
     telegramId: string;
@@ -519,17 +539,16 @@ const ADMIN_ORDER_ITEM_SELECT = {
   providerResponse: true,
   createdAt: true,
   updatedAt: true,
-  subTransactions: {
+  product: {
     select: {
-      id: true,
-      unitIndex: true,
-      status: true,
-      amountUsd: true,
-      playerId: true,
-      playerName: true,
-      completedAt: true,
+      providerItemId: true,
+      category: {
+        select: {
+          providerId: true,
+          bigCategory: { select: { providerId: true } },
+        },
+      },
     },
-    orderBy: { unitIndex: "asc" as const },
   },
   vouchers: {
     select: {
@@ -551,7 +570,7 @@ export async function getAllOrders(
 ): Promise<{ orders: AdminOrder[]; total: number }> {
   await requireAdminSession();
 
-  const { status, search, limit = 25, offset = 0 } = params;
+  const { status, search, limit = 50, offset = 0 } = params;
 
   const where: Prisma.OrderWhereInput = {};
   if (status) where.status = status;
@@ -576,7 +595,7 @@ export async function getAllOrders(
       skip: offset,
       include: {
         user: {
-          select: { id: true, name: true, username: true, telegramId: true },
+          select: { id: true, avatar: true, name: true, username: true, telegramId: true },
         },
         payment: {
           select: { status: true, amountEtb: true, verifiedAt: true },
@@ -612,7 +631,10 @@ export async function retryShop2TopupOrder(input: { orderId: string }) {
     include: {
       payment: true,
       items: {
-        include: { product: true, subTransactions: true, vouchers: true },
+        include: {
+          product: { include: { category: { include: { bigCategory: true } } } },
+          vouchers: true,
+        },
       },
     },
   });
@@ -631,23 +653,20 @@ export async function retryShop2TopupOrder(input: { orderId: string }) {
   if (item.providerStatus === "COMPLETED" || item.providerStatus === "PENDING" || item.providerStatus === "PARTIAL") {
     return { ok: false as const, error: "The provider order is completed, pending, or partially fulfilled; retry is blocked to prevent duplicate delivery." };
   }
-  if (item.subTransactions.some((sub) => sub.status === "COMPLETED")) {
-    return { ok: false as const, error: "This order has completed units and cannot be retried as a whole." };
-  }
   if (item.vouchers.some((voucher) => voucher.deliveredAt !== null)) {
     return { ok: false as const, error: "A voucher was already delivered; retry is blocked." };
+  }
+  if (isGTopupCreationUncertain(item.providerResponse)) {
+    return { ok: false as const, error: "A GTopup request may still have been accepted. Reconcile it before retrying with another provider." };
   }
   if (!item.product.providerItemId) {
     return { ok: false as const, error: "This product has no Shop2Topup catalog item ID." };
   }
 
   const startsNewProviderAttempt =
-    !item.providerOrderId || order.status === "REFUNDED" || item.providerStatus === "REFUNDED";
-  if (
-    startsNewProviderAttempt &&
-    item.subTransactions.some((sub) => !["REFUNDED", "FAILED"].includes(sub.status))
-  ) {
-    return { ok: false as const, error: "The previous provider attempt still has unsettled units; retry is blocked." };
+    !item.providerOrderId || getGTopupOrderId(item.providerResponse) !== null || order.status === "REFUNDED" || item.providerStatus === "REFUNDED";
+  if (startsNewProviderAttempt && ["PENDING", "PARTIAL", "COMPLETED"].includes(item.providerStatus ?? "")) {
+    return { ok: false as const, error: "The previous provider attempt is not settled; retry is blocked." };
   }
 
   const unitCost = item.product.providerPriceUsd ?? item.expectedUnitPriceUsd;
@@ -671,14 +690,6 @@ export async function retryShop2TopupOrder(input: { orderId: string }) {
       previousProviderOrderId: item.providerOrderId,
       previousProviderStatus: item.providerStatus,
       previousProviderResponse: item.providerResponse ?? null,
-      previousSubTransactions: item.subTransactions.map((sub) => ({
-        unitIndex: sub.unitIndex,
-        status: sub.status,
-        amountUsd: sub.amountUsd.toString(),
-        playerId: sub.playerId,
-        playerName: sub.playerName,
-        completedAt: sub.completedAt?.toISOString() ?? null,
-      })),
       retriedAt: attemptedAt.toISOString(),
     }
     : null;
@@ -703,9 +714,6 @@ export async function retryShop2TopupOrder(input: { orderId: string }) {
             : {}),
         },
       });
-      if (retryHistory) {
-        await tx.providerSubTransaction.deleteMany({ where: { orderItemId: item.id } });
-      }
       return true;
     });
     if (!locked) {
@@ -848,6 +856,131 @@ export async function retryShop2TopupOrder(input: { orderId: string }) {
   }
 }
 
+/** Admin-only retry through the mapped Free Fire fallback provider. */
+export async function retryGTopupOrder(input: { orderId: string }) {
+  await requireAdminSession();
+  const parsed = retryShopOrderSchema.safeParse(input);
+  if (!parsed.success) return { ok: false as const, error: "Invalid order." };
+
+  const order = await prisma.order.findUnique({
+    where: { id: parsed.data.orderId },
+    include: {
+      payment: true,
+      items: {
+        include: {
+          product: { include: { category: { include: { bigCategory: true } } } },
+          vouchers: true,
+        },
+      },
+    },
+  });
+  if (!order) return { ok: false as const, error: "Order not found." };
+  if (!["MANUAL_REVIEW", "FAILED", "REFUNDED"].includes(order.status)) {
+    return { ok: false as const, error: "This order is not in a retryable state." };
+  }
+  if (order.payment?.status !== "VERIFIED") {
+    return { ok: false as const, error: "A verified customer payment is required." };
+  }
+  if (order.items.length !== 1) return { ok: false as const, error: "Only single-item orders can be retried safely." };
+
+  const item = order.items[0]!;
+  if (item.providerStatus === "COMPLETED" || item.providerStatus === "PENDING" || item.providerStatus === "PARTIAL") {
+    return { ok: false as const, error: "The existing provider order is completed, pending, or partially fulfilled." };
+  }
+  if (item.vouchers.some((voucher) => voucher.deliveredAt !== null)) {
+    return { ok: false as const, error: "A voucher was already delivered; retry is blocked." };
+  }
+  if (isGTopupCreationUncertain(item.providerResponse)) {
+    return { ok: false as const, error: "A previous top-up request may have been accepted. Reconcile it manually before retrying to prevent duplicate delivery." };
+  }
+
+  const product = item.product;
+  const eligible = isGTopupFreeFireEligible({
+    bigCategoryProviderId: product.category.bigCategory.providerId,
+    categoryProviderId: product.category.providerId,
+    providerItemId: product.providerItemId,
+  });
+  if (!eligible) return { ok: false as const, error: "This product is not eligible for the mapped Free Fire retry." };
+  if (item.quantity !== 1) return { ok: false as const, error: "Only a single package can be retried safely." };
+
+  const priorResponse = item.providerResponse;
+  const locked = await prisma.$transaction(async (tx) => {
+    const changed = await tx.order.updateMany({ where: { id: order.id, status: order.status }, data: { status: "PROCESSING" } });
+    if (changed.count !== 1) return false;
+    await tx.orderItem.update({
+      where: { id: item.id },
+      data: {
+        providerStatus: null,
+        providerResponse: {
+          provider: "gtopup",
+          adminAttempt: { state: "creating", startedAt: new Date().toISOString() },
+          previousAttempt: priorResponse ?? null,
+        } as Prisma.InputJsonValue,
+      },
+    });
+    return true;
+  });
+  if (!locked) return { ok: false as const, error: "The order changed while preparing the retry. Refresh and review its current status." };
+
+  const result = await createGTopupFreeFireOrder({
+    bigCategoryProviderId: product.category.bigCategory.providerId,
+    categoryProviderId: product.category.providerId,
+    providerItemId: product.providerItemId,
+    playerId: item.playerId,
+    quantity: item.quantity,
+  });
+
+  if (!result.ok) {
+    const uncertain = result.uncertain;
+    await prisma.$transaction([
+      prisma.orderItem.update({
+        where: { id: item.id },
+        data: {
+          providerResponse: {
+            provider: "gtopup",
+            error: result.error,
+            code: result.code ?? null,
+            creationUncertain: uncertain,
+            at: new Date().toISOString(),
+            previousAttempt: priorResponse ?? null,
+          } as Prisma.InputJsonValue,
+        },
+      }),
+      prisma.order.update({ where: { id: order.id }, data: { status: "MANUAL_REVIEW" } }),
+    ]);
+    await notifyOrderStatusChange(order.id, "MANUAL_REVIEW", "PROCESSING");
+    revalidatePath("/admin/orders");
+    revalidatePath("/orders");
+    return { ok: false as const, error: uncertain ? `${result.error} Do not retry until the provider request has been reconciled.` : result.error };
+  }
+
+  const response = result.response;
+  const finalStatus = response.status === "completed" ? "COMPLETED" as const : response.status === "failed" ? "MANUAL_REVIEW" as const : "PROCESSING" as const;
+  await prisma.$transaction([
+    prisma.orderItem.update({
+      where: { id: item.id },
+      data: {
+        providerOrderId: response.orderId,
+        providerStatus: response.status === "completed" ? "COMPLETED" : response.status === "pending" ? "PENDING" : null,
+        providerResponse: {
+          provider: "gtopup",
+          gtopupOrderId: response.orderId,
+          packageId: result.packageId,
+          packageName: result.packageName,
+          gtopup: response,
+          previousAttempt: priorResponse ?? null,
+        } as Prisma.InputJsonValue,
+      },
+    }),
+    prisma.order.update({ where: { id: order.id }, data: { status: finalStatus } }),
+  ]);
+  await notifyOrderStatusChange(order.id, finalStatus, "PROCESSING");
+  revalidatePath("/admin/orders");
+  revalidatePath("/orders");
+  revalidatePath("/payments");
+  return { ok: true as const, status: response.status };
+}
+
 // ─────────────────────────────────────────────
 // Payments (system-wide)
 // ─────────────────────────────────────────────
@@ -881,6 +1014,7 @@ export interface AdminPayment {
     totalAmountEtb: number;
     user: {
       id: string;
+      avatar: string | null;
       name: string | null;
       username: string | null;
       telegramId: string;
@@ -894,6 +1028,7 @@ export interface AdminPayment {
     productName: string;
     user: {
       id: string;
+      avatar: string | null;
       name: string | null;
       username: string | null;
       telegramId: string;
@@ -946,7 +1081,7 @@ export async function getAllPayments(
 ): Promise<{ payments: AdminPayment[]; total: number }> {
   await requireAdminSession();
 
-  const { filter = "needs_review", search, limit = 25, offset = 0 } = params;
+  const { filter = "needs_review", search, limit = 50, offset = 0 } = params;
 
   let statusFilter: PaymentStatus | PaymentStatus[] | undefined;
   if (filter === "needs_review") {
@@ -1014,6 +1149,7 @@ export async function getAllPayments(
             user: {
               select: {
                 id: true,
+                avatar: true,
                 name: true,
                 username: true,
                 telegramId: true,
@@ -1031,6 +1167,7 @@ export async function getAllPayments(
             user: {
               select: {
                 id: true,
+                avatar: true,
                 name: true,
                 username: true,
                 telegramId: true,
@@ -1085,6 +1222,7 @@ export async function getPaymentDetails(
           user: {
             select: {
               id: true,
+              avatar: true,
               name: true,
               username: true,
               telegramId: true,
@@ -1118,6 +1256,7 @@ export async function getPaymentDetails(
           user: {
             select: {
               id: true,
+              avatar: true,
               name: true,
               username: true,
               telegramId: true,
@@ -1297,7 +1436,6 @@ export async function deleteCategory(input: { id: string }) {
       const historical = productIds.length ? await tx.orderItem.count({ where: { productId: { in: productIds } } }) : 0;
       if (historical) throw new Error("Cannot delete this category because its products have order history. Deactivate it instead.");
       await tx.favourite.deleteMany({ where: { productId: { in: productIds } } });
-      await tx.productPriceHistory.deleteMany({ where: { productId: { in: productIds } } });
       await tx.product.deleteMany({ where: { categoryId: category.id } });
       await tx.requirementField.deleteMany({ where: { categoryId: category.id } });
       await tx.category.delete({ where: { id: category.id } });
@@ -1320,7 +1458,6 @@ export async function deleteBigCategory(input: { id: string }) {
       const historical = productIds.length ? await tx.orderItem.count({ where: { productId: { in: productIds } } }) : 0;
       if (historical) throw new Error("Cannot delete this big category because its products have order history. Deactivate it instead.");
       await tx.favourite.deleteMany({ where: { productId: { in: productIds } } });
-      await tx.productPriceHistory.deleteMany({ where: { productId: { in: productIds } } });
       await tx.product.deleteMany({ where: { categoryId: { in: categoryIds } } });
       await tx.requirementField.deleteMany({ where: { categoryId: { in: categoryIds } } });
       await tx.category.deleteMany({ where: { bigCategoryId: parsed.data.id } });
@@ -1466,13 +1603,22 @@ export interface AdminUserDetails {
     }>;
     payment: { status: PaymentStatus; amountEtb: string } | null;
   }>;
+  manualOrders: Array<{
+    id: string;
+    reference: string;
+    productName: string;
+    status: ManualOrderStatus;
+    totalAmountEtb: string;
+    createdAt: string;
+  }>;
   payments: Array<{
     id: string;
     amountEtb: string;
     status: PaymentStatus;
     receiptReference: string;
     createdAt: string;
-    order: { reference: string };
+    order: { reference: string } | null;
+    manualOrder: { reference: string } | null;
   }>;
   favourites: Array<{
     id: string;
@@ -1512,7 +1658,7 @@ export async function getUserDetails(
     throw new Error("User not found");
   }
 
-  const [orders, payments, favourites] = await Promise.all([
+  const [orders, payments, manualOrders, favourites] = await Promise.all([
     prisma.order.findMany({
       where: { userId },
       orderBy: { createdAt: "desc" },
@@ -1536,7 +1682,7 @@ export async function getUserDetails(
       },
     }),
     prisma.payment.findMany({
-      where: { order: { userId } },
+      where: { OR: [{ order: { userId } }, { manualOrder: { userId } }] },
       orderBy: { createdAt: "desc" },
       take: 50,
       select: {
@@ -1546,7 +1692,14 @@ export async function getUserDetails(
         receiptReference: true,
         createdAt: true,
         order: { select: { reference: true } },
+        manualOrder: { select: { reference: true } },
       },
+    }),
+    prisma.manualOrder.findMany({
+      where: { userId },
+      orderBy: { createdAt: "desc" },
+      take: 50,
+      select: { id: true, reference: true, productName: true, status: true, totalAmountEtb: true, createdAt: true },
     }),
     prisma.favourite.findMany({
       where: { userId },
@@ -1576,6 +1729,7 @@ export async function getUserDetails(
   return serializeDecimals({
     user,
     orders,
+    manualOrders,
     payments,
     favourites,
   }) as unknown as AdminUserDetails;
@@ -1637,7 +1791,6 @@ export async function getAllProducts(params: {
         select: {
           orderItems: true,
           favourites: true,
-          priceHistory: true,
         },
       },
     },
@@ -1749,8 +1902,7 @@ export async function getCatalogTree(): Promise<CatalogTreeData> {
           select: {
             orderItems: true,
             favourites: true,
-            priceHistory: true,
-          },
+            },
         },
       },
     }),
@@ -1788,10 +1940,8 @@ export async function getCatalogTree(): Promise<CatalogTreeData> {
 // ─────────────────────────────────────────────
 
 /**
- * Deletes every order still in AWAITING_PAYMENT status. Cascades through
- * OrderItem, Payment, ProviderSubTransaction and VoucherCode via the
- * schema's onDelete rules. Orders that have progressed past payment
- * (PAID, PROCESSING, MANUAL_REVIEW, COMPLETED, …) are untouched.
+ * Deletes ordinary and manual orders still in AWAITING_PAYMENT status. Their
+ * items and linked payments cascade through the schema's onDelete rules.
  *
  * Use this to clear abandoned checkouts that were never paid.
  */
@@ -1802,16 +1952,17 @@ export async function deleteAllAwaitingPaymentOrders(): Promise<
   await requireAdminSession();
 
   try {
-    const result = await prisma.order.deleteMany({
-      where: { status: "AWAITING_PAYMENT" },
-    });
+    const [ordinary, manual] = await prisma.$transaction([
+      prisma.order.deleteMany({ where: { status: "AWAITING_PAYMENT" } }),
+      prisma.manualOrder.deleteMany({ where: { status: "AWAITING_PAYMENT" } }),
+    ]);
 
     revalidatePath("/admin");
     revalidatePath("/admin/orders");
     revalidatePath("/admin/payments");
     revalidatePath("/admin/users");
 
-    return { ok: true, deleted: result.count };
+    return { ok: true, deleted: ordinary.count + manual.count };
   } catch (err) {
     return {
       ok: false,
@@ -1842,9 +1993,6 @@ export async function deleteAllAwaitingPaymentOrders(): Promise<
  *   • inStock              ← in_stock
  *   • providerResponse     ← raw price payload
  *   • lastSyncedAt         ← now
- *
- * Also appends a ProductPriceHistory row so margin audits remain accurate
- * after provider discounts change.
  *
  * Runs in batches of 5 to balance speed against the reseller API's rate
  * limits (the shop2topup client already retries 429s via Retry-After).
@@ -1999,27 +2147,16 @@ export async function syncProductPrices(): Promise<
         try {
           // Prisma Decimal columns accept string / number / Decimal — pass
           // the raw provider string to preserve exact precision.
-          await prisma.$transaction([
-            prisma.product.update({
-              where: { id: product.id },
-              data: {
-                providerPriceUsd: price.unitPrice,
-                priceUpdatedAt: now,
-                inStock: price.inStock,
-                providerResponse: price.raw as unknown as object,
-                lastSyncedAt: now,
-              },
-            }),
-            prisma.productPriceHistory.create({
-              data: {
-                productId: product.id,
-                unitPriceUsd: price.unitPrice,
-                originalPriceUsd: price.originalPrice,
-                discountApplied: price.discountApplied,
-                capturedAt: now,
-              },
-            }),
-          ]);
+          await prisma.product.update({
+            where: { id: product.id },
+            data: {
+              providerPriceUsd: price.unitPrice,
+              priceUpdatedAt: now,
+              inStock: price.inStock,
+              providerResponse: price.raw as unknown as object,
+              lastSyncedAt: now,
+            },
+          });
 
           updated++;
         } catch (err) {
@@ -2577,7 +2714,7 @@ export async function getAdminManualOrders(params: {
       : (MANUAL_STATUSES as string[]).includes(rawFilter)
         ? (rawFilter as ManualOrderStatus)
         : "all";
-  const limit = Math.min(100, Math.max(1, Math.trunc(params.limit ?? 25)));
+  const limit = Math.min(100, Math.max(1, Math.trunc(params.limit ?? 50)));
   const offset = Math.max(0, Math.trunc(params.offset ?? 0));
   const where: Prisma.ManualOrderWhereInput = {};
   if (filter === "needs_fulfilment") where.status = { in: ["PAID", "PROCESSING"] };
@@ -2601,7 +2738,7 @@ export async function getAdminManualOrders(params: {
       take: limit,
       skip: offset,
       include: {
-        user: { select: { id: true, name: true, username: true, telegramId: true } },
+        user: { select: { id: true, avatar: true, name: true, username: true, telegramId: true } },
         manualProduct: { select: { id: true, name: true, imageUrl: true, icon: true } },
         payment: true,
       },
@@ -2669,35 +2806,12 @@ export async function updateManualOrderStatus(input: {
 }
 
 // ─────────────────────────────────────────────
-// Diagnostics pages (provider sub-transactions, vouchers, webhooks, price history)
+// Diagnostics page data (voucher codes)
 // ─────────────────────────────────────────────
-
-export async function getProviderSubTransactions(params: { search?: string; limit?: number; offset?: number } = {}) {
-  await requireAdminSession();
-  const limit = Math.min(100, Math.max(1, Math.trunc(params.limit ?? 25)));
-  const offset = Math.max(0, Math.trunc(params.offset ?? 0));
-  const search = params.search?.trim();
-  const where: Prisma.ProviderSubTransactionWhereInput = search
-    ? { OR: [
-        { playerId: { contains: search, mode: "insensitive" } },
-        { playerName: { contains: search, mode: "insensitive" } },
-        { orderItem: { providerOrderId: { contains: search, mode: "insensitive" } } },
-        { orderItem: { productName: { contains: search, mode: "insensitive" } } },
-      ] }
-    : {};
-  const [rows, total] = await Promise.all([
-    prisma.providerSubTransaction.findMany({
-      where, orderBy: { createdAt: "desc" }, take: limit, skip: offset,
-      include: { orderItem: { select: { id: true, productName: true, providerOrderId: true, providerStatus: true, order: { select: { reference: true } } } } },
-    }),
-    prisma.providerSubTransaction.count({ where }),
-  ]);
-  return { rows: serializeDecimals(rows), total };
-}
 
 export async function getVoucherCodes(params: { search?: string; limit?: number; offset?: number } = {}) {
   await requireAdminSession();
-  const limit = Math.min(100, Math.max(1, Math.trunc(params.limit ?? 25)));
+  const limit = Math.min(100, Math.max(1, Math.trunc(params.limit ?? 50)));
   const offset = Math.max(0, Math.trunc(params.offset ?? 0));
   const search = params.search?.trim();
   const where: Prisma.VoucherCodeWhereInput = search
@@ -2714,43 +2828,6 @@ export async function getVoucherCodes(params: { search?: string; limit?: number;
       include: { orderItem: { select: { id: true, productName: true, order: { select: { reference: true, userId: true } } } } },
     }),
     prisma.voucherCode.count({ where }),
-  ]);
-  return { rows: serializeDecimals(rows), total };
-}
-
-export async function getWebhookEvents(params: { search?: string; limit?: number; offset?: number } = {}) {
-  await requireAdminSession();
-  const limit = Math.min(100, Math.max(1, Math.trunc(params.limit ?? 25)));
-  const offset = Math.max(0, Math.trunc(params.offset ?? 0));
-  const search = params.search?.trim();
-  const where: Prisma.WebhookEventWhereInput = search
-    ? { OR: [
-        { eventType: { contains: search, mode: "insensitive" } },
-        { providerOrderId: { contains: search, mode: "insensitive" } },
-        { dedupeKey: { contains: search, mode: "insensitive" } },
-      ] }
-    : {};
-  const [rows, total] = await Promise.all([
-    prisma.webhookEvent.findMany({ where, orderBy: { receivedAt: "desc" }, take: limit, skip: offset }),
-    prisma.webhookEvent.count({ where }),
-  ]);
-  return { rows: serializeDecimals(rows), total };
-}
-
-export async function getProductPriceHistory(params: { search?: string; limit?: number; offset?: number } = {}) {
-  await requireAdminSession();
-  const limit = Math.min(100, Math.max(1, Math.trunc(params.limit ?? 25)));
-  const offset = Math.max(0, Math.trunc(params.offset ?? 0));
-  const search = params.search?.trim();
-  const where: Prisma.ProductPriceHistoryWhereInput = search
-    ? { product: { name: { contains: search, mode: "insensitive" } } }
-    : {};
-  const [rows, total] = await Promise.all([
-    prisma.productPriceHistory.findMany({
-      where, orderBy: { capturedAt: "desc" }, take: limit, skip: offset,
-      include: { product: { select: { id: true, name: true } } },
-    }),
-    prisma.productPriceHistory.count({ where }),
   ]);
   return { rows: serializeDecimals(rows), total };
 }

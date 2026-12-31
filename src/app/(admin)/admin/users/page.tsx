@@ -27,7 +27,7 @@ import {
   Avatar, AvatarFallback, AvatarImage,
 } from "@/components/ui/avatar";
 import {
-  IconRefresh, IconSearch, IconEye, IconShoppingCart, IconHeart, IconCreditCard, IconUsers,
+  IconRefresh, IconSearch, IconEye, IconShoppingCart, IconHeart, IconCreditCard, IconUsers, IconHandClick,
 } from "@tabler/icons-react";
 import type { UserRole } from "@/generated/prisma/enums";
 import { formatPrice } from "@/lib/utils";
@@ -43,7 +43,7 @@ type AdminUser = {
   createdAt: string;
   updatedAt: string;
   balance: string;
-  _count: { orders: number; favourites: number };
+  _count: { orders: number; manualOrders: number; favourites: number };
 };
 
 function initials(user: AdminUser) {
@@ -51,14 +51,12 @@ function initials(user: AdminUser) {
 }
 
 function UserAvatar({ user }: { user: AdminUser }) {
-  const [failed, setFailed] = useState(false);
-  useEffect(() => { setFailed(false); }, [user.id, user.avatar]);
   const src = user.avatar?.match(/^https?:\/\//) ? user.avatar : null;
   return (
     <Avatar>
-      {src && !failed ? (
+      {src ? (
         <AvatarImage key={src} src={src} alt={user.name ?? user.telegramId}
-          referrerPolicy="no-referrer" onError={() => setFailed(true)} />
+          referrerPolicy="no-referrer" />
       ) : null}
       <AvatarFallback>{initials(user)}</AvatarFallback>
     </Avatar>
@@ -78,7 +76,7 @@ export default function AdminUsersPage() {
   const [detailsName, setDetailsName] = useState("");
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [relationUser, setRelationUser] = useState<AdminUser | null>(null);
-  const [relationTab, setRelationTab] = useState<"orders" | "favourites" | "payments">("orders");
+  const [relationTab, setRelationTab] = useState<"orders" | "manualOrders" | "favourites" | "payments">("orders");
   const [relationData, setRelationData] = useState<AdminUserDetails | null>(null);
   const [relationLoading, setRelationLoading] = useState(false);
   const [relationError, setRelationError] = useState<string | null>(null);
@@ -93,7 +91,7 @@ export default function AdminUsersPage() {
       const result = await getAllUsersPaginated({
         search: query || undefined,
         page: pageNum,
-        pageSize: 25,
+        pageSize: 50,
       });
       setUsers(result.users as unknown as AdminUser[]);
       setTotal(result.total);
@@ -218,11 +216,14 @@ export default function AdminUsersPage() {
                   <TableCell className="whitespace-nowrap text-xs text-muted-foreground">{new Date(user.updatedAt).toLocaleDateString()}</TableCell>
                   <TableCell className="text-right">
                     <div className="flex items-center justify-end gap-1">
-                      <Button variant="ghost" size="icon-sm" onClick={() => openRelation(user, "orders")} aria-label="View orders">
-                        <IconShoppingCart className="size-4" />
+                      <Button variant="ghost" size="sm" onClick={() => openRelation(user, "orders")} aria-label={`View ${user._count.orders} orders`}>
+                        <IconShoppingCart className="size-4" />{user._count.orders}
                       </Button>
-                      <Button variant="ghost" size="icon-sm" onClick={() => openRelation(user, "favourites")} aria-label="View favourites">
-                        <IconHeart className="size-4" />
+                      <Button variant="ghost" size="sm" onClick={() => openRelation(user, "favourites")} aria-label={`View ${user._count.favourites} favourites`}>
+                        <IconHeart className="size-4" />{user._count.favourites}
+                      </Button>
+                      <Button variant="ghost" size="sm" onClick={() => openRelation(user, "manualOrders")} aria-label={`View ${user._count.manualOrders} manual orders`}>
+                        <IconHandClick className="size-4" />{user._count.manualOrders}
                       </Button>
                       <Button variant="ghost" size="icon-sm" onClick={() => openRelation(user, "payments")} aria-label="View payments">
                         <IconCreditCard className="size-4" />
@@ -257,8 +258,8 @@ export default function AdminUsersPage() {
 
       {!loading && !error && users && users.length > 0 && (
         <div className="flex flex-col items-center justify-between gap-3 sm:flex-row">
-          <p className="text-sm text-muted-foreground">
-            Showing {(page - 1) * 25 + 1}–{Math.min(page * 25, total)} of {total} users
+            <p className="text-sm text-muted-foreground">
+            Showing {(page - 1) * 50 + 1}–{Math.min(page * 50, total)} of {total} users
           </p>
           <div className="flex items-center gap-2">
             <Button
@@ -311,6 +312,24 @@ export default function AdminUsersPage() {
         emptyMessage="This user has no orders."
       />
 
+      <RelationDialog<NonNullable<AdminUserDetails["manualOrders"]>[number]>
+        open={!!relationUser && relationTab === "manualOrders"}
+        onOpenChange={(next) => { if (!next) setRelationUser(null); }}
+        title={`Manual orders · ${relationUser?.name ?? relationUser?.telegramId ?? ""}`}
+        description="Manual orders placed by this user."
+        loading={relationLoading}
+        error={relationError}
+        onRetry={() => relationUser && void loadRelation(relationUser.id)}
+        columns={[
+          { key: "ref", header: "Reference", render: (r) => r.reference },
+          { key: "product", header: "Product", render: (r) => r.productName },
+          { key: "status", header: "Status", render: (r) => r.status },
+          { key: "total", header: "Total ETB", align: "right", render: (r) => formatPrice(r.totalAmountEtb) },
+        ]}
+        rows={relationData?.manualOrders ?? null}
+        emptyMessage="This user has no manual orders."
+      />
+
       <RelationDialog<NonNullable<AdminUserDetails["favourites"]>[number]>
         open={!!relationUser && relationTab === "favourites"}
         onOpenChange={(next) => { if (!next) setRelationUser(null); }}
@@ -355,7 +374,9 @@ export default function AdminUsersPage() {
         onRetry={() => referralUser && void openReferrals(referralUser)}
         columns={[
           { key: "id", header: "User ID", render: (r) => <span className="inline-flex items-center gap-1 font-mono text-xs">{r.id}<CopyValue value={r.id} label="Copy referred user ID" /></span> },
-          { key: "name", header: "Name", render: (r) => r.name ?? (r.username ? `@${r.username}` : "Telegram user") },
+          { key: "avatar", header: "Avatar", render: (r) => <Avatar className="size-8"><AvatarImage src={r.avatar ?? undefined} alt={r.name ?? "Referred user"} referrerPolicy="no-referrer" /><AvatarFallback>{(r.name ?? r.username ?? r.telegramId).slice(0, 2).toUpperCase()}</AvatarFallback></Avatar> },
+          { key: "name", header: "Name", render: (r) => r.name ?? "—" },
+          { key: "username", header: "Username", render: (r) => r.username ? `@${r.username}` : "—" },
           { key: "telegram", header: "Telegram ID", render: (r) => <span className="inline-flex items-center gap-1 font-mono text-xs">{r.telegramId}<CopyValue value={r.telegramId} label="Copy Telegram ID" /></span> },
           { key: "joined", header: "Joined", render: (r) => new Date(r.createdAt).toLocaleDateString() },
         ]}

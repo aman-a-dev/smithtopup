@@ -1,4 +1,4 @@
-import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { createHmac, timingSafeEqual } from "node:crypto";
 import { refundedReceiptIdentifier } from "@/lib/receipt-redaction";
 import { Prisma } from "@/generated/prisma/client";
 import { bot } from "@/bot/bot";
@@ -62,6 +62,13 @@ function toProviderStatus(status: NonNullable<Shop2TopupWebhook["data"]>["status
   }
 }
 
+function canApplyProviderStatus(current: string | null, next: string): boolean {
+  if (current === next || current === "REFUNDED") return false;
+  if (current === "COMPLETED") return next === "REFUNDED" || next === "PARTIAL";
+  if (current === "PARTIAL") return next === "REFUNDED";
+  return true;
+}
+
 function escapeHtml(value: string): string {
   return value.replace(/[&<>]/g, (char) => ({
     "&": "&amp;",
@@ -114,32 +121,8 @@ export async function POST(request: Request): Promise<Response> {
     return json({ error: "Event header does not match payload" }, 400);
   }
 
-  const dedupeKey = createHash("sha256").update(rawBody).digest("hex");
-  const providerOrderId = payload.data?.order_id ?? null;
-
   try {
     const result = await prisma.$transaction(async (tx) => {
-      // Store valid callbacks first. The unique raw-body hash makes replays no-ops.
-      try {
-        await tx.webhookEvent.create({
-          data: {
-            eventType: payload.event,
-            providerOrderId,
-            signatureValid: true,
-            dedupeKey,
-            payload: payload as Prisma.InputJsonValue,
-          },
-        });
-      } catch (error) {
-        if (
-          error instanceof Prisma.PrismaClientKnownRequestError &&
-          error.code === "P2002"
-        ) {
-          return { duplicate: true as const, chatId: null, message: null };
-        }
-        throw error;
-      }
-
       const data = payload.data!;
       const item = await tx.orderItem.findUnique({
         where: { providerOrderId: data.order_id! },
@@ -149,20 +132,19 @@ export async function POST(request: Request): Promise<Response> {
         },
       });
 
-      // Keep the callback for diagnosis/reconciliation even if no local match exists.
-      if (!item) {
-        await tx.webhookEvent.update({
-          where: { dedupeKey },
-          data: { processed: true, processedAt: new Date() },
-        });
-        return { duplicate: false as const, chatId: null, message: null };
-      }
+      if (!item) return { duplicate: false as const, chatId: null, message: null };
 
       const providerStatus = toProviderStatus(data.status);
       if (!providerStatus) throw new Error("Unsupported provider status");
 
-      await tx.orderItem.update({
-        where: { id: item.id },
+      // Repeated or stale callbacks are acknowledged but cannot repeat side effects.
+      // This conditional write is also the concurrency guard for simultaneous callbacks.
+      if (!canApplyProviderStatus(item.providerStatus, providerStatus)) {
+        return { duplicate: true as const, chatId: null, message: null };
+      }
+
+      const transitioned = await tx.orderItem.updateMany({
+        where: { id: item.id, providerStatus: item.providerStatus },
         data: {
           providerStatus,
           lastPolledAt: new Date(),
@@ -170,6 +152,9 @@ export async function POST(request: Request): Promise<Response> {
           ...(typeof data.player_name === "string" ? { playerName: data.player_name } : {}),
         },
       });
+      if (transitioned.count !== 1) {
+        return { duplicate: true as const, chatId: null, message: null };
+      }
 
       if (item.product.productType === "VOUCHER" && data.vouchers?.length) {
         await tx.voucherCode.createMany({
@@ -214,11 +199,6 @@ export async function POST(request: Request): Promise<Response> {
           data: { receiptReference: refundedReceiptIdentifier(payment.id, payment.receiptReference), providerRaw: Prisma.DbNull },
         });
       }
-
-      await tx.webhookEvent.update({
-        where: { dedupeKey },
-        data: { processed: true, processedAt: new Date() },
-      });
 
       let message: string | null = null;
       if (orderStatus === "COMPLETED") {

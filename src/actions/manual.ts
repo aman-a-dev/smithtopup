@@ -185,9 +185,9 @@ export async function submitManualReceipt(
   if (order.status !== "AWAITING_PAYMENT") {
     return { ok: false, error: "This order is no longer awaiting payment." };
   }
-  if (Date.now() - order.createdAt.getTime() > 15 * 60_000) {
-    await prisma.manualOrder.updateMany({ where: { id: order.id, status: "AWAITING_PAYMENT" }, data: { status: "FAILED" } });
-    return { ok: false, error: "This order expired after 15 minutes. Please create a new order." };
+  if (Date.now() - order.createdAt.getTime() > 30 * 60_000) {
+    await prisma.manualOrder.deleteMany({ where: { id: order.id, userId: user.id, status: "AWAITING_PAYMENT", payment: { is: null } } });
+    return { ok: false, error: "This order expired after 30 minutes. Please create a new order." };
   }
 
   const extracted = extractReceiptUrlFromInput(receiptInput);
@@ -210,6 +210,7 @@ export async function submitManualReceipt(
           receiptReference: extracted.reference,
           status: "VERIFIED",
           paymentProvider: validation.paymentProvider,
+          providerRaw: validation.providerRaw as import("@/generated/prisma/client").Prisma.InputJsonValue,
           verifiedAt: new Date(),
         },
       }),

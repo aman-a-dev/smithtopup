@@ -43,6 +43,7 @@ import {
   EmptyDescription,
 } from "@/components/ui/empty";
 import { Button } from "@/components/ui/button";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { toast } from "@/components/ui/toast";
@@ -133,6 +134,23 @@ const profitChartConfig = {
   actualCost: { label: "True cost @196 (ETB)", color: "var(--chart-1)" },
   shopCost: { label: "Cost @ shop rate (ETB)", color: "var(--chart-3)" },
 } satisfies ChartConfig;
+
+function CustomerIdentity({ user }: { user: { avatar: string | null; name: string | null; username: string | null; telegramId?: string } }) {
+  const title = user.name ?? (user.username ? `@${user.username}` : user.telegramId ?? "Customer");
+  const avatarUrl = user.avatar?.match(/^https?:\/\//) ? user.avatar : null;
+  return (
+    <div className="flex min-w-0 items-center gap-2">
+      <Avatar className="size-8 shrink-0">
+        {avatarUrl ? <AvatarImage src={avatarUrl} alt={title} referrerPolicy="no-referrer" /> : null}
+        <AvatarFallback>{title.slice(0, 2).toUpperCase()}</AvatarFallback>
+      </Avatar>
+      <div className="min-w-0">
+        <span className="block max-w-32 truncate font-medium">{user.name ?? "Unnamed user"}</span>
+        <span className="block max-w-32 truncate text-xs text-muted-foreground">{user.username ? `@${user.username}` : user.telegramId ? `TG ${user.telegramId}` : "No username"}</span>
+      </div>
+    </div>
+  );
+}
 
 function componentStatus(data: Record<string, unknown>, names: string[]) {
   const components = Array.isArray(data.components) ? data.components : [];
@@ -232,8 +250,8 @@ export function AdminDashboard({ stats }: AdminDashboardProps) {
           title: "Deleted",
           description:
             result.deleted === 0
-              ? "No awaiting orders to delete."
-              : `${result.deleted} awaiting order(s) removed.`,
+              ? "No awaiting ordinary or manual orders to delete."
+              : `${result.deleted} awaiting ordinary or manual order(s) removed.`,
         });
         setConfirmDelete(false);
         router.refresh();
@@ -291,6 +309,12 @@ export function AdminDashboard({ stats }: AdminDashboardProps) {
     status: ORDER_STATUS_LABEL[row.status],
     count: row.count,
   }));
+  const timeWindowData = [
+    { period: "Today", count: stats.orderTimeWindows.today },
+    { period: "Yesterday", count: stats.orderTimeWindows.yesterday },
+    { period: "This week", count: stats.orderTimeWindows.thisWeek },
+    { period: "This month", count: stats.orderTimeWindows.thisMonth },
+  ];
 
   const profit = stats.profitMonitoring.ok ? stats.profitMonitoring.data : null;
   const profitChartData = profit
@@ -368,6 +392,33 @@ export function AdminDashboard({ stats }: AdminDashboardProps) {
           </motion.div>
         ))}
       </div>
+
+      <motion.div {...fadeUp(kpis.length)} className="min-w-0">
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="text-sm">Orders by time period</CardTitle>
+            <CardDescription>New orders created during each window</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3 pt-0">
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {timeWindowData.map((entry) => (
+                <div key={entry.period} className="rounded-lg border p-3">
+                  <p className="text-xs text-muted-foreground">{entry.period}</p>
+                  <p className="mt-1 text-xl font-semibold tabular-nums">{entry.count.toLocaleString()}</p>
+                </div>
+              ))}
+            </div>
+            <ChartContainer config={chartConfig} className="aspect-auto h-[160px] w-full">
+              <BarChart data={timeWindowData}>
+                <CartesianGrid vertical={false} />
+                <XAxis dataKey="period" tickLine={false} axisLine={false} tickMargin={8} fontSize={11} />
+                <ChartTooltip content={<ChartTooltipContent />} />
+                <Bar dataKey="count" fill="var(--color-count)" radius={4} />
+              </BarChart>
+            </ChartContainer>
+          </CardContent>
+        </Card>
+      </motion.div>
 
       {/* ── Provider status row ── */}
       <div className="grid gap-3 sm:grid-cols-2">
@@ -649,11 +700,7 @@ export function AdminDashboard({ stats }: AdminDashboardProps) {
                           <TableCell className="whitespace-nowrap font-mono text-xs">
                             #{order.reference.slice(-8).toUpperCase()}
                           </TableCell>
-                          <TableCell className="max-w-28 truncate">
-                            {order.user.name ||
-                              order.user.username ||
-                              order.user.telegramId}
-                          </TableCell>
+                          <TableCell><CustomerIdentity user={order.user} /></TableCell>
                           <TableCell className="whitespace-nowrap">
                             <span
                               className={cn(
@@ -710,12 +757,10 @@ export function AdminDashboard({ stats }: AdminDashboardProps) {
                           <TableCell className="whitespace-nowrap font-mono text-xs">
                             #{payment.order?.reference.slice(-8).toUpperCase() ?? payment.manualOrder?.reference.slice(-8).toUpperCase() ?? '—'}
                           </TableCell>
-                          <TableCell className="max-w-28 truncate">
-                            {payment.order?.user.name ||
-                              payment.order?.user.username ||
-                              payment.manualOrder?.user.name ||
-                              payment.manualOrder?.user.username ||
-                              "—"}
+                          <TableCell>
+                            {payment.order?.user || payment.manualOrder?.user
+                              ? <CustomerIdentity user={payment.order?.user ?? payment.manualOrder!.user} />
+                              : "—"}
                           </TableCell>
                           <TableCell className="whitespace-nowrap">
                             <span
@@ -757,7 +802,7 @@ export function AdminDashboard({ stats }: AdminDashboardProps) {
           if (!deleting) setConfirmDelete(next);
         }}
         title="Delete all awaiting orders?"
-        description="This permanently removes every order in AWAITING_PAYMENT status, along with its items and payments. Paid, processing, and completed orders are NOT affected. This cannot be undone."
+        description="This permanently removes ordinary and manual orders still in AWAITING_PAYMENT status, along with linked items and payments. Paid, processing, and completed orders are NOT affected. This cannot be undone."
         confirmLabel="Delete all"
         cancelLabel="Cancel"
         variant="destructive"

@@ -276,17 +276,7 @@ async function createVoucherAfterTerms(ctx: BotContext, flow: NonNullable<BotCon
   const created = await createAwaitingOrderBot({ userId: user.id, productId: flow.productId, quantity, requirements: {} });
   if (!created.ok) { resetFlow(ctx); await safeEditOrSend(ctx, `${EMOJI.warning} <b>${created.error}</b>`, navRow()); return; }
   setFlow(ctx, { ...flow, step: "enter-receipt", pendingOrderId: created.orderId, pendingOrderReference: created.reference, pendingAmountEtb: created.totalAmountEtb });
-  const payText = [
-    `${EMOJI.diamond} <b>Complete payment</b>`, "",
-    `${EMOJI.gift} <b>You're buying ${quantity}× ${escapeHtml(flow.productName ?? "voucher")}</b> — digital voucher${quantity === 1 ? "" : "s"}.`, "",
-    `<b>Pay ${formatPrice(created.totalAmountEtb)} or more (extra is a tip) to:</b>`,
-    `${EMOJI.geoPin} <code>${PAYMENTNUMBER}</code> — <b>${PAYMENTNAME.join(" or ")}</b>`, "",
-    `<b>Methods:</b> <tg-emoji emoji-id='5960632377339285724'>💸</tg-emoji>  Telebirr,<tg-emoji emoji-id='5960523624472385611'>💸</tg-emoji> COOPay Ebirr, or Kaafi Ebirr. After paying, reply with the payment message or receipt URL.`, "",
-    `${EMOJI.file} <b>Order ref:</b> <code>${created.reference}</code>`, "",
-    `${EMOJI.info} <b>You'll receive your voucher code as soon as payment is verified.</b>`,
-  ].join("\n");
-  const gifUrl = publicUrl("pay.gif");
-  await safeEditOrSend(ctx, payText, paymentMethodKeyboard(flow.chosenPaymentMethod ?? null), gifUrl ? { type: "animation", url: gifUrl } : undefined);
+  await showPaymentMethodPicker(ctx);
 }
 
 // ─────────────────────────────────────────────
@@ -516,57 +506,74 @@ async function handleConfirm(ctx: BotContext) {
 
 
 
-  const payText = [
-    `<tg-emoji emoji-id="6217685925191750376">✅</tg-emoji> <b>SMITH TOP UP PAYMENT METHOD</b> <tg-emoji emoji-id="5981136177548235329">✔️</tg-emoji>`,
-    "",
-    `${EMOJI.box} <b>${escapeHtml(flow.productName ?? "Product")} × ${flow.quantity ?? 1}</b>`,
-    `<b>Pay ${formatPrice(created.totalAmountEtb)} or more (extra is a tip) to:</b>`,
-    "",
-    `<tg-emoji emoji-id="5960523624472385611">🏦</tg-emoji> <b>E-birr kaffi</b> <tg-emoji emoji-id="5873204392429096339">⌨</tg-emoji> <code>${PAYMENTNUMBER}</code>`,
-    `              <b>Name</b> <tg-emoji emoji-id="5873204392429096339">⌨</tg-emoji> Meki Mohammad`,
-    "",
-    `<tg-emoji emoji-id="5796401744292354501">🏦</tg-emoji> <b>E-birr coopy</b> <tg-emoji emoji-id="5873204392429096339">⌨</tg-emoji> <code>${PAYMENTNUMBER}</code>`,
-    `              <b>Name</b> <tg-emoji emoji-id="5873204392429096339">⌨</tg-emoji> Smith esmael yared`,
-    "",
-    `<tg-emoji emoji-id="5796366529855494419">🏦</tg-emoji> <b>TELE BIRR</b> <tg-emoji emoji-id="5873204392429096339">⌨</tg-emoji> <code>${PAYMENTNUMBER}</code>`,
-    `              <b>Name</b> <tg-emoji emoji-id="5873204392429096339">⌨</tg-emoji> meki mohammed`,
-    "",
-    `<tg-emoji emoji-id="5884047767512290267">📩</tg-emoji> <b>Send one of these:</b>`,
-    `• The full Telebirr, ebirr kaffi, ebirr coopy SMS`,
-    "",
-    `<tg-emoji emoji-id="6255910249362885846">⚠️</tg-emoji> ክፍያውን እንደፈጸሙ ከ Telebirr (127) or Ebirr kaffi, Ebirr coppy የሚደርስዎትን የ SMS መልእክት ኮፒ(copy) ያደረጉትን ሙሉ መልእክት እዚህ በመላክ ትዕዛዝዎን ወዲያውኑ ይቀበሉ`,
-    `<i>(This order will expire in 30 minutes)</i> <tg-emoji emoji-id="5456432998092133477">❗</tg-emoji>`,
-    "",
-    `• Only the transaction link from that SMS or Full SMS`,
-    "",
-    `<b>Only the Full message or TX url (link) from your real payment — not a sample.</b>`,
-    "",
-    `${EMOJI.file} <b>Order ref:</b> <code>${created.reference}</code>`,
-  ].join("\n");
-
-  const gifUrl = publicUrl("pay.gif");
-  await safeEditOrSend(
-    ctx,
-    payText,
-    paymentMethodKeyboard(flow.chosenPaymentMethod ?? null),
-    gifUrl ? { type: "animation", url: gifUrl } : undefined,
-  );
+  await showPaymentMethodPicker(ctx);
 }
 
 // ─────────────────────────────────────────────
 // Receipt submission
 // ─────────────────────────────────────────────
 
-export async function showPaymentMethodPicker(ctx: BotContext, intro?: string) {
+export async function showPaymentMethodPicker(ctx: BotContext) {
   const flow = ctx.session.flow;
+  if (!flow) return;
+
+  const selectedMethod = paymentMethodByKey(flow.chosenPaymentMethod);
+  const selectedIcon = selectedMethod
+    ? /^\d+$/.test(selectedMethod.premiumEmojiId)
+      ? `<tg-emoji emoji-id="${selectedMethod.premiumEmojiId}">${escapeHtml(selectedMethod.fallbackGlyph)}</tg-emoji>`
+      : escapeHtml(selectedMethod.fallbackGlyph)
+    : null;
+  const selectedReceiverName = selectedMethod?.key === "coopay"
+    ? PAYMENTNAME[2]
+    : selectedMethod?.key === "kaafi"
+      ? PAYMENTNAME[0]
+      : selectedMethod
+        ? PAYMENTNAME[1]
+        : null;
+  const methodInstruction = selectedMethod
+    ? [
+        `${selectedIcon} <b>${escapeHtml(selectedMethod.label)}</b>`,
+        `${EMOJI.geoPin} <code>${PAYMENTNUMBER}</code>`,
+        `<b>Receiver name:</b> ${escapeHtml(selectedReceiverName!)}`,
+        `${EMOJI.info} <b>Send the full ${escapeHtml(selectedMethod.label)} payment message or receipt URL below.</b>`,
+      ].join("\n")
+    : [
+        `<b>Methods:</b> ${["telebirr", "coopay", "kaafi"].map((key) => {
+          const method = paymentMethodByKey(key);
+          if (!method) return "";
+          const icon = /^\d+$/.test(method.premiumEmojiId)
+            ? `<tg-emoji emoji-id="${method.premiumEmojiId}">${escapeHtml(method.fallbackGlyph)}</tg-emoji>`
+            : escapeHtml(method.fallbackGlyph);
+          return `${icon} ${escapeHtml(method.label)}`;
+        }).filter(Boolean).join(", ")}`,
+        `${EMOJI.info} <b>Choose a method below, pay to the number and receiver name, then send the full payment message or receipt URL. Receipts from other methods are also detected automatically.</b>`,
+      ].join("\n");
+
+  const orderReference = flow.pendingOrderReference ?? flow.pendingManualOrderReference;
+  const orderName = flow.productName ?? flow.manualProductName;
+  const quantity = flow.quantity ?? 1;
+  const gifUrl = publicUrl("pay.gif");
   const lines = [
-    `${EMOJI.money} <b>Choose your payment method</b>`,
+    `<tg-emoji emoji-id="6217685925191750376">✅</tg-emoji> <b>SMITH TOP UP PAYMENT METHOD</b> <tg-emoji emoji-id="5981136177548235329">✔️</tg-emoji>`,
     "",
-    intro ?? "Pick the bank you'll pay from. You can also just paste your receipt — we detect the bank automatically from the receipt URL.",
+    orderName ? `${EMOJI.box} <b>${escapeHtml(orderName)} × ${quantity}</b>` : null,
+    flow.pendingAmountEtb !== undefined
+      ? `<b>Pay ${formatPrice(flow.pendingAmountEtb)} or more (extra is a tip) to:</b>`
+      : null,
     "",
-    flow?.chosenPaymentMethod ? `${EMOJI.check} <b>Selected:</b> ${paymentMethodByKey(flow.chosenPaymentMethod)?.label ?? flow.chosenPaymentMethod}` : "",
-  ].filter(Boolean).join("\n");
-  await safeEditOrSend(ctx, lines, paymentMethodKeyboard(flow?.chosenPaymentMethod ?? null));
+    methodInstruction,
+    "",
+    `${EMOJI.file} <b>Order ref:</b> <code>${escapeHtml(orderReference ?? "")}</code>`,
+    "",
+    `${EMOJI.info} <b>Paste the full payment message or receipt URL here after paying.</b>`,
+  ].filter((line): line is string => line !== null).join("\n");
+
+  await safeEditOrSend(
+    ctx,
+    lines,
+    paymentMethodKeyboard(flow.chosenPaymentMethod ?? null),
+    gifUrl ? { type: "animation", url: gifUrl } : undefined,
+  );
 }
 
 async function handleManualReceiptInput(ctx: BotContext, text: string) {
@@ -730,8 +737,7 @@ export function registerBuy(bot: Bot<BotContext>) {
     const flow = ctx.session.flow;
     if (!flow || !isPaymentMethodKey(key)) return;
     setFlow(ctx, { ...flow, chosenPaymentMethod: key, step: flow.step === "choose-payment-method" ? "enter-receipt" : flow.step });
-    const label = paymentMethodByKey(key)?.label ?? key;
-    await showPaymentMethodPicker(ctx, `${EMOJI.check} <b>${label} selected.</b> Now pay to the number in the payment instructions, then paste your receipt here. If the receipt is from a different bank, we'll detect it automatically and continue.`);
+    await showPaymentMethodPicker(ctx);
   });
   bot.callbackQuery("terms:accept", async (ctx) => {
     const flow = ctx.session.flow;

@@ -164,7 +164,6 @@ model Product {
 
   orderItems     OrderItem[]
   favourites     Favourite[]
-  priceHistory   ProductPriceHistory[]
 
   lastSyncedAt   DateTime?
 
@@ -311,7 +310,6 @@ model OrderItem {
 
   providerResponse Json? // raw provider order JSON (create response + latest status read)
 
-  subTransactions ProviderSubTransaction[] // sub_transactions[] (per unit)
   vouchers        VoucherCode[]            // delivered codes for productType = VOUCHER
 
   createdAt DateTime @default(now())
@@ -329,48 +327,6 @@ enum ProviderOrderStatus {
   COMPLETED
   REFUNDED
   PARTIAL
-}
-
-// ─────────────────────────────────────────────
-// ProviderSubTransaction  = one unit of a provider order
-// Mirrors sub_transactions[] on GET /orders/:orderId and
-// sub_transaction_summary on webhooks. Unit index is 1..quantity.
-// Needed to handle 'partial' orders correctly (deliver what arrived,
-// refund the rest) and per-unit refunds.
-// ─────────────────────────────────────────────
-model ProviderSubTransaction {
-  id          String @id @default(cuid())
-
-  orderItemId String
-  orderItem   OrderItem @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
-
-  /// sub_transactions[].id — unit index within the order (1..n), NOT a db id
-  unitIndex   Int
-  status      SubTransactionStatus @default(PENDING)
-
-  amountUsd   Decimal  @db.Decimal(10, 6)
-  playerId    String?
-  playerName  String?
-  completedAt DateTime?
-
-  providerRaw Json?
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  @@unique([orderItemId, unitIndex])
-  @@map("provider_sub_transactions")
-}
-
-/// Per-unit status, from sub_transactions[].status and
-/// webhook sub_transaction_summary (pending/processing/retrying/completed/failed/refunded)
-enum SubTransactionStatus {
-  PENDING
-  PROCESSING
-  RETRYING
-  COMPLETED
-  FAILED
-  REFUNDED
 }
 
 // ─────────────────────────────────────────────
@@ -395,60 +351,6 @@ model VoucherCode {
   @@unique([orderItemId, code])
   @@map("voucher_codes")
 }
-
-// ─────────────────────────────────────────────
-// WebhookEvent  = every shop2topup callback, stored raw
-// Delivery is attempted ONCE with a 10s timeout and NO retry, so persist
-// the payload first, answer 200 fast, settle on your own queue.
-// Events: order.completed | order.refunded | webhook.test
-// Headers: X-Shop2Topup-Signature (sha256=<hex> HMAC over RAW body),
-//          X-Shop2Topup-Event
-// ─────────────────────────────────────────────
-model WebhookEvent {
-  id        String @id @default(cuid())
-
-  /// X-Shop2Topup-Event header, e.g. "order.completed"
-  eventType       String
-  /// data.order_id — link to OrderItem.providerOrderId
-  providerOrderId String?
-
-  /// Did HMAC-SHA256(raw body) match X-Shop2Topup-Signature?
-  signatureValid  Boolean
-  /// sha256 of raw body — unique key so a duplicated delivery is a no-op
-  dedupeKey       String? @unique
-
-  payload    Json
-  processed  Boolean   @default(false)
-  processedAt DateTime?
-  receivedAt  DateTime  @default(now())
-
-  @@index([eventType])
-  @@index([processed, receivedAt])
-  @@map("webhook_events")
-}
-
-// ─────────────────────────────────────────────
-// ProductPriceHistory  = provider price snapshots taken during sync
-// Provider prices change (discount_applied); keeping history lets you
-// sell at a stable ETB price and still report true margin afterwards.
-// ─────────────────────────────────────────────
-model ProductPriceHistory {
-  id        String @id @default(cuid())
-
-  productId String
-  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
-
-  unitPriceUsd      Decimal @db.Decimal(10, 6)
-  originalPriceUsd  Decimal? @db.Decimal(10, 6)
-  discountApplied   Boolean @default(false)
-  sellPriceEtb      Decimal? @db.Decimal(12, 2) // your retail price at that moment
-
-  capturedAt DateTime @default(now())
-
-  @@index([productId, capturedAt])
-  @@map("product_price_histories")
-}
-
 
 // ─────────────────────────────────────────────
 // Favourites

@@ -30,8 +30,9 @@ import {
 import { formatPrice } from "@/lib/utils";
 import type { OrderStatus } from "@/generated/prisma/enums";
 import { formatOrderStatus } from "@/lib/order-status";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 
-const PAGE_SIZE = 25;
+const PAGE_SIZE = 50;
 const ORDER_STATUS_OPTIONS: OrderStatus[] = [
   "AWAITING_PAYMENT", "PAID", "PROCESSING", "MANUAL_REVIEW", "COMPLETED",
   "FAILED", "CANCELLED", "REFUNDED", "PARTIALLY_REFUNDED",
@@ -161,7 +162,7 @@ export default function AdminOrdersPage() {
                 <TableRow>
                   <TableHead>id</TableHead>
                   <TableHead>reference</TableHead>
-                  <TableHead>userId</TableHead>
+                  <TableHead>Customer</TableHead>
                   <TableHead>status</TableHead>
                   <TableHead className="text-right">totalAmountEtb</TableHead>
                   <TableHead>createdAt</TableHead>
@@ -175,7 +176,19 @@ export default function AdminOrdersPage() {
                   <TableRow key={order.id}>
                     <TableCell className="font-mono text-[10px] text-muted-foreground"><span className="inline-flex items-center gap-1">{order.id.slice(-8)}<CopyValue value={order.id} label="Copy order ID" /></span></TableCell>
                     <TableCell className="font-mono text-xs font-medium">{order.reference}</TableCell>
-                    <TableCell className="font-mono text-[10px] text-muted-foreground"><span className="inline-flex items-center gap-1">{order.userId.slice(-8)}<CopyValue value={order.userId} label="Copy user ID" /></span></TableCell>
+                    <TableCell className="min-w-44">
+                      <div className="flex items-center gap-2">
+                        <Avatar className="size-8 shrink-0">
+                          {order.user.avatar ? <AvatarImage src={order.user.avatar} alt={order.user.name ?? "Customer"} referrerPolicy="no-referrer" /> : null}
+                          <AvatarFallback>{(order.user.name ?? order.user.username ?? order.user.telegramId).slice(0, 2).toUpperCase()}</AvatarFallback>
+                        </Avatar>
+                        <div className="min-w-0">
+                          <span className="block max-w-32 truncate font-medium">{order.user.name ?? "Unnamed user"}</span>
+                          <span className="block max-w-32 truncate text-xs text-muted-foreground">{order.user.username ? `@${order.user.username}` : `TG ${order.user.telegramId}`}</span>
+                        </div>
+                        <CopyValue value={order.userId} label="Copy user ID" />
+                      </div>
+                    </TableCell>
                     <TableCell>
                       <div className="inline-flex items-center gap-1">
                         <OrderStatusBadge status={order.status} />

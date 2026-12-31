@@ -3,7 +3,7 @@ import type { Bot } from "grammy";
 import { InlineKeyboard } from "grammy";
 import prisma from "@/lib/prisma";
 import { formatPrice } from "@/lib/utils";
-import { CHECKOUT_TERMS_BOT as CHECKOUT_TERMS, PAYMENTNAME, PAYMENTNUMBER } from "@/lib/constants";
+import { CHECKOUT_TERMS_BOT as CHECKOUT_TERMS } from "@/lib/constants";
 import type { BotContext } from "../context";
 import { addCatalogButton, manualQuantityKeyboard, navRow, termsKeyboard } from "../keyboards";
 import { resetFlow, setFlow } from "../session";
@@ -16,6 +16,24 @@ function escapeHtml(value: string) {
   return value.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]!);
 }
 
+function manualEmoji(emojiId?: string | null, icon?: string | null) {
+  const fallback = escapeHtml(icon?.trim() || "📦");
+  const customId = emojiId?.trim();
+  return customId && /^\d+$/.test(customId)
+    ? `<tg-emoji emoji-id="${customId}">${fallback}</tg-emoji>`
+    : fallback;
+}
+
+function manualImageUrl(imageUrl?: string | null) {
+  const value = imageUrl?.trim();
+  if (!value) return null;
+  if (/^https?:\/\//i.test(value)) return value;
+  const url = new URL(`https://shop2topup.com/api/public/img/${value.replace(/^\/+/, "")}`);
+  url.searchParams.set("w", "800");
+  url.searchParams.set("q", "80");
+  return url.toString();
+}
+
 export async function showManualCategories(ctx: BotContext) {
   resetFlow(ctx);
   setFlow(ctx, { step: "browsing-manual-categories" });
@@ -26,7 +44,7 @@ export async function showManualCategories(ctx: BotContext) {
   }
   kb.text("Home", "nav:home").icon(EMOJI_ID.home);
   const text = categories.length
-    ? [`${EMOJI.sparkles} <b>Manual products</b>`, "", "These are fulfilled manually by our team (e.g. accounts). Choose a category:", "", ...categories.map((c) => `${c.icon || "📦"} <b>${escapeHtml(c.name)}</b> — ${c.children.length} products`)].join("\n")
+    ? [`${EMOJI.sparkles} <b>Manual products</b>`, "", "These are fulfilled manually by our team (e.g. accounts). Choose a category:", "", ...categories.map((c) => `${manualEmoji(c.emojiId, c.icon)} <b>${escapeHtml(c.name)}</b> — ${c.children.length} products`)].join("\n")
     : `${EMOJI.sparkles} <b>Manual products</b>\n\n${EMOJI.info} <b>No manual categories available right now.</b>`;
   await safeEditOrSend(ctx, text, kb);
 }
@@ -43,19 +61,20 @@ export async function showManualNode(ctx: BotContext, id: string) {
     if (child.isCategory) {
       addCatalogButton(kb, child.name, `manual:cat:${child.id}`, child.emojiId, child.icon).row();
     } else {
-      kb.text(`${child.name} — ${formatPrice(Number(child.priceEtb))}`, `manual:prod:${child.id}`).icon(EMOJI_ID.box).row();
+      addCatalogButton(kb, `${child.name} — ${formatPrice(Number(child.priceEtb))}`, `manual:prod:${child.id}`, child.emojiId, child.icon).row();
     }
   }
   kb.text("Back", "nav:back").icon(EMOJI_ID.back)
     .text("Cancel", "nav:cancel").icon(EMOJI_ID.cancel)
     .text("Home", "nav:home").icon(EMOJI_ID.home);
   const lines = [
-    `${EMOJI.sparkles} <b>${escapeHtml(node.name)}</b>`,
+    `${manualEmoji(node.emojiId, node.icon)} <b>${escapeHtml(node.name)}</b>`,
     node.description ? escapeHtml(node.description) : "",
     "",
     node.children.length ? "<b>Choose a product:</b>" : `${EMOJI.info} <b>No products here yet.</b>`,
   ].filter(Boolean).join("\n");
-  await safeEditOrSend(ctx, lines, kb);
+  const imageUrl = manualImageUrl(node.imageUrl);
+  await safeEditOrSend(ctx, lines, kb, imageUrl ? { type: "photo", url: imageUrl } : undefined);
 }
 
 async function showManualQuantity(ctx: BotContext) {
@@ -66,13 +85,14 @@ async function showManualQuantity(ctx: BotContext) {
   const quantity = Math.max(1, Math.min(99, Math.trunc(flow.quantity ?? 1)));
   const unit = Number(product.priceEtb);
   setFlow(ctx, { ...flow, manualProductName: product.name, manualUnitPriceEtb: unit, quantity });
+  const imageUrl = manualImageUrl(product.imageUrl);
   await safeEditOrSend(ctx, [
-    `${EMOJI.box} <b>${escapeHtml(product.name)}</b>`, "",
+    `${manualEmoji(product.emojiId, product.icon)} <b>${escapeHtml(product.name)}</b>`, "",
     `${EMOJI.money} <b>Unit price:</b> ${formatPrice(unit)}`,
     `${EMOJI.shoppingBag} <b>Quantity:</b> ${quantity}`,
     `${EMOJI.diamond} <b>Total:</b> ${formatPrice(unit * quantity)}`, "",
     "<b>Choose a quantity with − and +, then continue.</b>",
-  ].join("\n"), manualQuantityKeyboard(quantity, flow.quantitySelectionId));
+  ].join("\n"), manualQuantityKeyboard(quantity, flow.quantitySelectionId), imageUrl ? { type: "photo", url: imageUrl } : undefined);
 }
 
 export async function startManualBuy(ctx: BotContext, productId: string) {
@@ -112,7 +132,7 @@ async function askManualCredential(ctx: BotContext) {
   setFlow(ctx, { ...flow, step: "enter-manual-credentials", manualCredentialIndex: idx });
   await safeEditOrSend(ctx, [
     `${EMOJI.sparkles} <b>Enter delivery details</b>`, "",
-    `${EMOJI.box} <b>Package:</b> ${escapeHtml(product.name)} × ${flow.quantity ?? 1}`,
+    `${manualEmoji(product.emojiId, product.icon)} <b>Package:</b> ${escapeHtml(product.name)} × ${flow.quantity ?? 1}`,
     `${EMOJI.diamond} <b>Total:</b> ${formatPrice(Number(product.priceEtb) * (flow.quantity ?? 1))}`, "",
     `<b>Please enter your ${field.label.toLowerCase()}.</b>`,
     field.key === "password" ? "<i>Only used to fulfil this order.</i>" : "",
@@ -149,13 +169,6 @@ export async function createManualAfterTerms(ctx: BotContext) {
   });
   if (!created.ok) { resetFlow(ctx); await safeEditOrSend(ctx, `${EMOJI.warning} <b>${escapeHtml(created.error)}</b>`, navRow()); return; }
   setFlow(ctx, { ...flow, step: "choose-payment-method", isManual: true, pendingManualOrderId: created.orderId, pendingManualOrderReference: created.reference, pendingAmountEtb: created.totalAmountEtb });
-  await safeEditOrSend(ctx, [
-    `${EMOJI.diamond} <b>Complete payment</b>`, "",
-    `<b>Pay ${formatPrice(created.totalAmountEtb)} or more (extra is a tip) to:</b>`,
-    `${EMOJI.geoPin} <code>${PAYMENTNUMBER}</code> — <b>${PAYMENTNAME.join(" or ")}</b>`, "",
-    `${EMOJI.file} <b>Order ref:</b> <code>${created.reference}</code>`, "",
-    `${EMOJI.info} <b>Choose your bank below, pay, then paste your receipt here. We'll detect the bank from the receipt automatically.</b>`,
-  ].join("\n"), navRow());
   await showPaymentMethodPicker(ctx);
 }
 

@@ -6,7 +6,7 @@ import { matchesAllowedReceiverName, type ReceiptProvider } from "@/lib/receipt-
 
 type PaymentProvider = "TELEBIRR" | "EBIRR" | "KAAFIBIRR";
 export type ReceiptValidation =
-  | { ok: true; paymentProvider: PaymentProvider }
+  | { ok: true; paymentProvider: PaymentProvider; providerRaw: Record<string, unknown> }
   | { ok: false; error: string; code?: string };
 
 function providerEnum(provider: ReceiptProvider): PaymentProvider {
@@ -96,5 +96,11 @@ export async function validateReceipt(input: { url: string; provider: ReceiptPro
   if (!date.ok) return { ok: false, code: "RECEIPT_DATE_UNREADABLE", error: "We couldn't confirm when this payment was made. Please contact support with your receipt." };
   const tooOld = checkReceiptNotBefore(date.date) ?? checkReceiptFreshness(date.date);
   if (tooOld) return { ok: false, code: "RECEIPT_TOO_OLD", error: tooOld };
-  return { ok: true, paymentProvider: providerEnum(input.provider) };
+  // Return only the successful provider result (not credentials or request
+  // headers) so callers can retain an auditable verification record.
+  return {
+    ok: true,
+    paymentProvider: providerEnum(input.provider),
+    providerRaw: JSON.parse(JSON.stringify(verified)) as Record<string, unknown>,
+  };
 }

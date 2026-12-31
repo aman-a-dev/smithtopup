@@ -1,29 +1,24 @@
 "use client";
 
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   Dialog,
   DialogContent,
   DialogDescription,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
-  IconEye,
   IconRefresh,
   IconShoppingCart,
   IconHeart,
   IconCreditCard,
+  IconHandClick,
 } from "@tabler/icons-react";
 import { getUserDetails, type AdminUserDetails } from "@/actions/admin";
-
-interface UserDetailsDialogProps {
-  userId: string;
-  userName: string;
-}
 
 function formatDate(iso: string) {
   return new Date(iso).toLocaleDateString(undefined, {
@@ -107,35 +102,38 @@ export function UserDetailsDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
-  const [data, setData] = useState<AdminUserDetails | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [requestId, setRequestId] = useState(0);
+  const [result, setResult] = useState<{
+    key: string;
+    data?: AdminUserDetails;
+    error?: string;
+  } | null>(null);
+  const requestKey = `${userId}:${requestId}`;
+  const currentResult = result?.key === requestKey ? result : null;
+  const data = currentResult?.data ?? null;
+  const error = currentResult?.error ?? null;
+  const loading = open && Boolean(userId) && currentResult === null;
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const result = await getUserDetails(userId);
-      setData(result);
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Failed to load details.",
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [userId]);
-
-  // Load when the dialog opens for a new user; clear stale data.
+  // Fetch once per user/request; retry advances the request key.
   useEffect(() => {
-    if (!open) {
-      setData(null);
-      setError(null);
-      return;
-    }
-    if (!userId) return;
-    void load();
-  }, [open, userId, load]);
+    if (!open || !userId || result?.key === requestKey) return;
+    let cancelled = false;
+    void getUserDetails(userId)
+      .then((details) => {
+        if (!cancelled) setResult({ key: requestKey, data: details });
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setResult({
+            key: requestKey,
+            error: err instanceof Error ? err.message : "Failed to load details.",
+          });
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, userId, requestKey, result]);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -155,7 +153,7 @@ export function UserDetailsDialog({
           {!loading && error && (
             <div className="flex flex-col items-center gap-3 py-8 text-center">
               <p className="text-sm text-muted-foreground">{error}</p>
-              <Button variant="outline" size="sm" onClick={() => void load()}>
+              <Button variant="outline" size="sm" onClick={() => setRequestId((id) => id + 1)}>
                 <IconRefresh className="size-4" />
                 Retry
               </Button>
@@ -164,6 +162,16 @@ export function UserDetailsDialog({
 
           {!loading && !error && data && (
             <>
+              <div className="flex items-center gap-3 rounded-xl border bg-muted/30 p-3">
+                <Avatar className="size-11 shrink-0">
+                  {data.user.avatar?.match(/^https?:\/\//) ? <AvatarImage src={data.user.avatar} alt={data.user.name ?? "User"} referrerPolicy="no-referrer" /> : null}
+                  <AvatarFallback>{(data.user.name ?? data.user.username ?? data.user.telegramId).slice(0, 2).toUpperCase()}</AvatarFallback>
+                </Avatar>
+                <div className="min-w-0">
+                  <p className="truncate font-medium">{data.user.name ?? "Unnamed user"}</p>
+                  <p className="truncate text-xs text-muted-foreground">{data.user.username ? `@${data.user.username}` : `TG ${data.user.telegramId}`}</p>
+                </div>
+              </div>
               {/* — unchanged body: Orders / Favourites / Payments sections — */}
               <Section
                 icon={<IconShoppingCart className="size-4" />}
@@ -208,6 +216,31 @@ export function UserDetailsDialog({
                         </li>
                       );
                     })}
+                  </ul>
+                )}
+              </Section>
+
+              <Section
+                icon={<IconHandClick className="size-4" />}
+                title={`Manual orders (${data.manualOrders.length})`}
+              >
+                {data.manualOrders.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">No manual orders.</p>
+                ) : (
+                  <ul className="space-y-2">
+                    {data.manualOrders.map((order) => (
+                      <li key={order.id} className="rounded-lg border bg-muted/30 p-3 text-sm">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="truncate font-mono text-xs">{order.reference}</span>
+                          <StatusPill status={order.status} />
+                        </div>
+                        <div className="mt-1 flex items-center justify-between gap-2">
+                          <span className="truncate text-muted-foreground">{order.productName}</span>
+                          <span className="shrink-0 font-medium">{order.totalAmountEtb} ETB</span>
+                        </div>
+                        <div className="mt-1 text-xs text-muted-foreground">{formatDate(order.createdAt)}</div>
+                      </li>
+                    ))}
                   </ul>
                 )}
               </Section>
@@ -277,7 +310,7 @@ export function UserDetailsDialog({
                         </div>
                         <div className="mt-1 flex items-center justify-between gap-2">
                           <span className="truncate text-muted-foreground">
-                            Order {payment.order.reference}
+                            Order {payment.order?.reference ?? payment.manualOrder?.reference ?? "—"}
                           </span>
                           <span className="shrink-0 font-medium">
                             {payment.amountEtb} ETB
